@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maps Teknisi ke Sekolah — Preview Interaktif</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-subtle: #64748b;
+      --primary: #0f172a;
+      --primary-hover: #1e293b;
+      --accent: #0284c7;
+      --accent-soft: #e0f2fe;
+      --emerald: #059669;
+      --emerald-soft: #d1fae5;
+      --amber: #d97706;
+      --amber-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Main Split Layout */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 440px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+
+    @media (max-width: 960px) {
+      .app-shell { height: auto; min-height: 100vh; overflow: auto; }
+      .main-grid { grid-template-columns: 1fr; }
+      .map-pane { height: 440px; }
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 14px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    .field:last-child { margin-bottom: 0; }
+    .label { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+
+    .input {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 13px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-muted); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-accent {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .btn-accent:hover { background: #0369a1; }
+    .btn-active {
+      background: var(--accent-soft);
+      color: #0369a1;
+      border-color: #7dd3fc;
+    }
+    .btn-danger {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: #fff;
+    }
+    .btn-danger:hover { background: var(--danger-soft); }
+    .btn-sm { padding: 5px 8px; font-size: 11px; }
+    .btn-block { width: 100%; }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    /* Search Dropdown */
+    .search-wrap { position: relative; }
+    .search-results {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      z-index: 50;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .search-item {
+      padding: 8px 10px;
+      font-size: 12px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border-left: none;
+      border-right: none;
+      border-top: none;
+      color: var(--text);
+    }
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover { background: var(--surface-muted); }
+
+    /* Pill / Badge */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid transparent;
+    }
+    .badge-osrm { background: var(--emerald-soft); color: #065f46; border-color: #a7f3d0; }
+    .badge-offline { background: var(--amber-soft); color: #92400e; border-color: #fde68a; }
+    .badge-neutral { background: var(--surface-muted); color: var(--text-muted); border-color: var(--border); }
+
+    /* Location Pill */
+    .loc-summary {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* School List */
+    .school-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .school-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      background: var(--surface);
+      transition: border-color 0.15s;
+    }
+    .school-item.active {
+      border-color: var(--accent);
+      background: #f0f9ff;
+    }
+    .school-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .school-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .school-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .school-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .school-addr {
+      font-size: 11px;
+      color: var(--text-subtle);
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+    .school-metrics {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .metric-val {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* Summary Box */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .stat-box {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--bg);
+    }
+    .stat-label { font-size: 11px; color: var(--text-subtle); }
+    .stat-value { font-size: 14px; font-weight: 700; margin-top: 2px; }
+
+    /* Map Pane */
+    .map-pane {
+      position: relative;
+      height: 100%;
+      width: 100%;
+      background: #e2e8f0;
+    }
+    #map {
+      height: 100%;
+      width: 100%;
+      z-index: 1;
+    }
+    .map-banner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 400;
+      background: var(--primary);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    }
+    .map-fit-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 400;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+    }
+
+    /* Custom Leaflet Markers */
+    .marker-home {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: #059669;
+      color: #fff;
+      border: 2px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .marker-school {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: #0284c7;
+      color: #fff;
+      border: 2px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .marker-school.active {
+      background: #0f172a;
+      transform: scale(1.12);
+    }
+
+    .notice {
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      background: var(--amber-soft);
+      color: #92400e;
+      border: 1px solid #fde68a;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">MT</div>
+        <div>
+          <div class="brand-title">Maps Teknisi ke Sekolah</div>
+          <div class="brand-sub">Preview Interaktif • OpenStreetMap + OSRM + Google Maps</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnSample" class="btn" type="button">Muat Contoh Data (Jakarta)</button>
+        <button id="btnReset" class="btn btn-danger" type="button">Reset</button>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <!-- Section 1: Teknisi & Rumah -->
+        <section class="card">
+          <div class="card-header">
+            <div class="card-title">1. Data Teknisi &amp; Lokasi Rumah</div>
+          </div>
+
+          <div class="field">
+            <label class="label" for="techName">Nama Teknisi</label>
+            <input id="techName" class="input" type="text" placeholder="Contoh: Budi Santoso" />
+          </div>
+
+          <div class="field">
+            <label class="label" for="homeSearch">Cari Alamat Rumah</label>
+            <div class="search-wrap">
+              <input id="homeSearch" class="input" type="text" placeholder="Ketik nama jalan / kecamatan..." autocomplete="off" />
+              <div id="homeResults" class="search-results hidden"></div>
+            </div>
+            <div class="btn-row">
+              <button id="btnPickHome" class="btn btn-sm" type="button">Pilih di Peta</button>
+              <button id="btnGpsHome" class="btn btn-sm" type="button">Lokasi Saat Ini (GPS)</button>
+              <button id="btnToggleHomeManual" class="btn btn-sm" type="button">Input Lat/Lng</button>
+            </div>
+          </div>
+
+          <div id="homeManualBox" class="hidden" style="margin-top: 8px;">
+            <div class="row-2">
+              <div class="field">
+                <label class="label" for="homeLat">Latitude</label>
+                <input id="homeLat" class="input tabular-nums" type="number" step="any" placeholder="-6.2088" />
+              </div>
+              <div class="field">
+                <label class="label" for="homeLng">Longitude</label>
+                <input id="homeLng" class="input tabular-nums" type="number" step="any" placeholder="106.8456" />
+              </div>
+            </div>
+            <button id="btnApplyHomeManual" class="btn btn-sm btn-primary" type="button" style="margin-top: 6px;">Simpan Koordinat Rumah</button>
+          </div>
+
+          <div id="homeLocationSummary" class="loc-summary">
+            Lokasi rumah belum dipilih.
+          </div>
+        </section>
+
+        <!-- Section 2: Tambah Sekolah -->
+        <section class="card">
+          <div class="card-header">
+            <div class="card-title">2. Tambah Sekolah Tujuan (&gt;1)</div>
+          </div>
+
+          <div class="field">
+            <label class="label" for="schoolName">Nama Sekolah</label>
+            <input id="schoolName" class="input" type="text" placeholder="Contoh: SMKN 1 Jakarta" />
+          </div>
+
+          <div class="field">
+            <label class="label" for="schoolSearch">Lokasi Sekolah</label>
+            <div class="search-wrap">
+              <input id="schoolSearch" class="input" type="text" placeholder="Cari nama sekolah atau alamat..." autocomplete="off" />
+              <div id="schoolResults" class="search-results hidden"></div>
+            </div>
+            <div class="btn-row">
+              <button id="btnPickSchool" class="btn btn-sm" type="button">Pilih di Peta</button>
+              <button id="btnToggleSchoolManual" class="btn btn-sm" type="button">Input Lat/Lng</button>
+            </div>
+          </div>
+
+          <div id="schoolManualBox" class="hidden" style="margin-top: 8px;">
+            <div class="row-2">
+              <div class="field">
+                <label class="label" for="schoolLat">Latitude</label>
+                <input id="schoolLat" class="input tabular-nums" type="number" step="any" placeholder="-6.1645" />
+              </div>
+              <div class="field">
+                <label class="label" for="schoolLng">Longitude</label>
+                <input id="schoolLng" class="input tabular-nums" type="number" step="any" placeholder="106.8342" />
+              </div>
+            </div>
+          </div>
+
+          <div id="pendingSchoolSummary" class="loc-summary hidden"></div>
+
+          <button id="btnAddSchool" class="btn btn-primary btn-block" type="button" style="margin-top: 10px;">
+            + Tambah ke Daftar Sekolah
+          </button>
+        </section>
+
+        <!-- Section 3: Daftar Sekolah & Jarak -->
+        <section class="card">
+          <div class="card-header">
+            <div class="card-title">3. Daftar Sekolah &amp; Estimasi Rute</div>
+            <span id="schoolCountBadge" class="badge badge-neutral tabular-nums">0 Sekolah</span>
+          </div>
+
+          <div id="minSchoolNotice" class="notice hidden" style="margin-bottom: 10px;">
+            Baru 1 sekolah ditambahkan. Tambahkan minimal 1 sekolah lagi untuk rute multi-tujuan.
+          </div>
+
+          <div id="schoolList" class="school-list">
+            <div style="font-size: 12px; color: var(--text-subtle);">
+              Belum ada sekolah. Tambahkan sekolah di atas atau klik <strong>Muat Contoh Data</strong>.
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 4: Ringkasan & Google Maps Multi-Stop -->
+        <section class="card">
+          <div class="card-header">
+            <div class="card-title">4. Ringkasan &amp; Navigasi</div>
+          </div>
+
+          <div class="summary-grid">
+            <div class="stat-box">
+              <div class="stat-label">Total Sekolah</div>
+              <div id="sumSchools" class="stat-value tabular-nums">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Total Jarak</div>
+              <div id="sumDistance" class="stat-value tabular-nums">0 km</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Total Waktu</div>
+              <div id="sumDuration" class="stat-value tabular-nums">0 mnt</div>
+            </div>
+          </div>
+
+          <div id="gmapsMultiWrap" style="display: flex; flex-direction: column; gap: 6px;"></div>
+        </section>
+      </aside>
+
+      <!-- Right Map Pane -->
+      <main class="map-pane">
+        <div id="mapBanner" class="map-banner hidden">
+          <span id="mapBannerText">Klik pada peta untuk menentukan lokasi</span>
+          <button id="btnCancelPick" class="btn btn-sm" type="button">Batal</button>
+        </div>
+        <button id="btnFitBounds" class="btn map-fit-btn" type="button">Fit Semua Titik</button>
+        <div id="map"></div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "maps_teknisi_sekolah_preview_v1";
+
+    const state = {
+      technicianName: "",
+      home: null, // { lat, lng, address }
+      schools: [], // [{ id, name, location: { lat, lng, address } }]
+      metrics: {}, // { [schoolId]: { distanceKm, durationMinutes, source, geometry } }
+      activeSchoolId: null,
+      pickMode: null, // null | 'home' | 'school'
+      pendingSchoolLoc: null,
+    };
+
+    // --- Map Initialization ---
+    const map = L.map("map").setView([-6.2088, 106.8456], 12);
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+      subdomains: "abcd",
+      maxZoom: 20,
+    }).addTo(map);
+
+    const layerGroup = L.layerGroup().addTo(map);
+
+    // --- Helpers ---
+    function isValidCoord(lat, lng) {
+      return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    }
+
+    function haversineKm(a, b) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(b.lat - a.lat);
+      const dLng = toRad(b.lng - a.lng);
+      const s =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+    }
+
+    function estimateOffline(home, schoolLoc) {
+      const straight = haversineKm(home, schoolLoc);
+      const distanceKm = Math.round(straight * 1.3 * 100) / 100;
+      const durationMinutes = Math.max(1, Math.round((distanceKm / 35) * 60));
+      return {
+        distanceKm,
+        durationMinutes,
+        source: "haversine-fallback",
+        geometry: [
+          [home.lat, home.lng],
+          [schoolLoc.lat, schoolLoc.lng],
+        ],
+      };
+    }
+
+    function formatDuration(mins) {
+      if (mins < 60) return `${mins} mnt`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return m === 0 ? `${h} jam` : `${h} jam ${m} mnt`;
+    }
+
+    function buildSingleGmapsUrl(home, schoolLoc) {
+      return `https://www.google.com/maps/dir/?api=1&origin=${home.lat},${home.lng}&destination=${schoolLoc.lat},${schoolLoc.lng}&travelmode=driving`;
+    }
+
+    function buildMultiGmapsBatches(home, schools) {
+      if (!home || schools.length === 0) return [];
+      const batches = [];
+      for (let i = 0; i < schools.length; i += 10) {
+        const chunk = schools.slice(i, i + 10);
+        const dest = chunk[chunk.length - 1];
+        const waypoints = chunk.slice(0, -1).map((s) => `${s.location.lat},${s.location.lng}`).join("|");
+        let url = `https://www.google.com/maps/dir/?api=1&origin=${home.lat},${home.lng}&destination=${dest.location.lat},${dest.location.lng}&travelmode=driving`;
+        if (waypoints) url += `&waypoints=${encodeURIComponent(waypoints)}`;
+        batches.push({
+          label: schools.length > 10 ? `Buka Rute Google Maps (Sekolah ${i + 1}–${i + chunk.length})` : "Buka Rute Semua Sekolah di Google Maps",
+          url,
+        });
+      }
+      return batches;
+    }
+
+    // --- Persistence ---
+    function saveState() {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          technicianName: state.technicianName,
+          home: state.home,
+          schools: state.schools,
+        })
+      );
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.technicianName === "string") state.technicianName = parsed.technicianName;
+        if (parsed.home && isValidCoord(parsed.home.lat, parsed.home.lng)) state.home = parsed.home;
+        if (Array.isArray(parsed.schools)) state.schools = parsed.schools;
+      } catch (e) {
+        console.warn("Failed to parse saved preview state", e);
+      }
+    }
+
+    // --- Nominatim Search ---
+    async function searchNominatim(query) {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=id&q=${encodeURIComponent(query)}`;
+      const res = await fetch(url, { headers: { "Accept-Language": "id" } });
+      if (!res.ok) throw new Error("Nominatim error");
+      const data = await res.json();
+      return data.map((item) => ({
+        lat: parseFloat(item.lat),
+        lng: parseFloat(item.lon),
+        address: item.display_name,
+      }));
+    }
+
+    // --- OSRM Routing ---
+    async function fetchRoute(home, schoolLoc) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${home.lng},${home.lat};${schoolLoc.lng},${schoolLoc.lat}?overview=full&geometries=geojson`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) throw new Error("OSRM HTTP error");
+        const data = await res.json();
+        const route = data.routes && data.routes[0];
+        if (!route) throw new Error("No route");
+        return {
+          distanceKm: Math.round((route.distance / 1000) * 100) / 100,
+          durationMinutes: Math.max(1, Math.round(route.duration / 60)),
+          source: "osrm",
+          geometry: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+        };
+      } catch {
+        return estimateOffline(home, schoolLoc);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    let routeCalcTimer = null;
+    function scheduleRouteCalculation() {
+      clearTimeout(routeCalcTimer);
+      routeCalcTimer = setTimeout(async () => {
+        if (!state.home || state.schools.length === 0) {
+          state.metrics = {};
+          renderAll();
+          return;
+        }
+        const results = await Promise.all(
+          state.schools.map(async (s) => [s.id, await fetchRoute(state.home, s.location)])
+        );
+        state.metrics = Object.fromEntries(results);
+        renderAll();
+      }, 250);
+    }
+
+    // --- Rendering ---
+    function renderMap() {
+      layerGroup.clearLayers();
+      const bounds = [];
+
+      if (state.home) {
+        const homeIcon = L.divIcon({
+          className: "",
+          html: `<div class="marker-home" title="Rumah Teknisi">R</div>`,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16],
+        });
+        const homeMarker = L.marker([state.home.lat, state.home.lng], { icon: homeIcon }).addTo(layerGroup);
+        homeMarker.bindPopup(
+          `<strong>Rumah Teknisi: ${escapeHtml(state.technicianName || "Belum diisi")}</strong><br/><span style="font-size:12px;color:#475569">${escapeHtml(state.home.address || `${state.home.lat.toFixed(5)}, ${state.home.lng.toFixed(5)}`)}</span>`
+        );
+        bounds.push([state.home.lat, state.home.lng]);
+      }
+
+      state.schools.forEach((school, idx) => {
+        const m = state.metrics[school.id];
+        const isActive = state.activeSchoolId === school.id;
+
+        if (state.home && m && m.geometry) {
+          L.polyline(m.geometry, {
+            color: isActive ? "#0f172a" : "#0284c7",
+            weight: isActive ? 5 : 3.5,
+            opacity: isActive ? 0.95 : 0.7,
+            dashArray: m.source === "haversine-fallback" ? "6, 6" : undefined,
+          }).addTo(layerGroup);
+        }
+
+        const schoolIcon = L.divIcon({
+          className: "",
+          html: `<div class="marker-school ${isActive ? "active" : ""}">${idx + 1}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        });
+
+        const marker = L.marker([school.location.lat, school.location.lng], { icon: schoolIcon }).addTo(layerGroup);
+        const metricText = m
+          ? `<div style="margin-top:4px;font-size:12px;"><strong>${m.distanceKm.toFixed(2)} km</strong> • ${formatDuration(m.durationMinutes)}</div>`
+          : "";
+        const gmapsLink = state.home
+          ? `<div style="margin-top:6px;"><a href="${buildSingleGmapsUrl(state.home, school.location)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:none;">Buka di Google Maps &rarr;</a></div>`
+          : "";
+        marker.bindPopup(
+          `<strong>#${idx + 1} ${escapeHtml(school.name)}</strong><br/><span style="font-size:12px;color:#475569">${escapeHtml(school.location.address || `${school.location.lat.toFixed(5)}, ${school.location.lng.toFixed(5)}`)}</span>${metricText}${gmapsLink}`
+        );
+        bounds.push([school.location.lat, school.location.lng]);
+      });
+
+      return bounds;
+    }
+
+    function fitMapBounds() {
+      const pts = [];
+      if (state.home) pts.push([state.home.lat, state.home.lng]);
+      state.schools.forEach((s) => pts.push([s.location.lat, s.location.lng]));
+      if (pts.length === 1) {
+        map.setView(pts[0], 14);
+      } else if (pts.length > 1) {
+        map.fitBounds(pts, { padding: [44, 44] });
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function renderAll() {
+      document.getElementById("techName").value = state.technicianName;
+
+      // Home summary
+      const homeSum = document.getElementById("homeLocationSummary");
+      if (state.home) {
+        homeSum.innerHTML = `<strong>Lokasi Rumah:</strong> ${escapeHtml(state.home.address || "Titik Peta")}<br/><span class="tabular-nums">${state.home.lat.toFixed(5)}, ${state.home.lng.toFixed(5)}</span>`;
+      } else {
+        homeSum.textContent = "Lokasi rumah belum dipilih.";
+      }
+
+      // Pending school summary
+      const pendingSum = document.getElementById("pendingSchoolSummary");
+      if (state.pendingSchoolLoc) {
+        pendingSum.classList.remove("hidden");
+        pendingSum.innerHTML = `<strong>Titik Terpilih:</strong> ${escapeHtml(state.pendingSchoolLoc.address || "Titik Peta")} <span class="tabular-nums">(${state.pendingSchoolLoc.lat.toFixed(5)}, ${state.pendingSchoolLoc.lng.toFixed(5)})</span>`;
+      } else {
+        pendingSum.classList.add("hidden");
+      }
+
+      // Pick mode banner
+      const banner = document.getElementById("mapBanner");
+      const bannerText = document.getElementById("mapBannerText");
+      document.getElementById("btnPickHome").classList.toggle("btn-active", state.pickMode === "home");
+      document.getElementById("btnPickSchool").classList.toggle("btn-active", state.pickMode === "school");
+      if (state.pickMode) {
+        banner.classList.remove("hidden");
+        bannerText.textContent =
+          state.pickMode === "home"
+            ? "Klik di peta untuk menentukan Lokasi Rumah Teknisi"
+            : "Klik di peta untuk menentukan Lokasi Sekolah";
+        map.getContainer().style.cursor = "crosshair";
+      } else {
+        banner.classList.add("hidden");
+        map.getContainer().style.cursor = "";
+      }
+
+      // School list
+      const countBadge = document.getElementById("schoolCountBadge");
+      countBadge.textContent = `${state.schools.length} Sekolah`;
+      document.getElementById("minSchoolNotice").classList.toggle("hidden", state.schools.length !== 1);
+
+      const listEl = document.getElementById("schoolList");
+      if (state.schools.length === 0) {
+        listEl.innerHTML = `<div style="font-size:12px;color:var(--text-subtle);">Belum ada sekolah. Tambahkan sekolah di atas atau klik <strong>Muat Contoh Data</strong>.</div>`;
+      } else {
+        listEl.innerHTML = state.schools
+          .map((school, idx) => {
+            const m = state.metrics[school.id];
+            const isActive = state.activeSchoolId === school.id;
+            const gmapsUrl = state.home ? buildSingleGmapsUrl(state.home, school.location) : null;
+            return `
+              <div class="school-item ${isActive ? "active" : ""}" data-id="${school.id}">
+                <div class="school-head">
+                  <div class="school-title-wrap">
+                    <span class="school-num">${idx + 1}</span>
+                    <div style="min-width:0;">
+                      <div class="school-name">${escapeHtml(school.name)}</div>
+                      <div class="school-addr">${escapeHtml(school.location.address || `${school.location.lat.toFixed(5)}, ${school.location.lng.toFixed(5)}`)}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:4px;flex-shrink:0;">
+                    <button class="btn btn-sm" onclick="moveSchool('${school.id}', -1)" ${idx === 0 ? "disabled" : ""} title="Naik">&uarr;</button>
+                    <button class="btn btn-sm" onclick="moveSchool('${school.id}', 1)" ${idx === state.schools.length - 1 ? "disabled" : ""} title="Turun">&darr;</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteSchool('${school.id}')" title="Hapus">&times;</button>
+                  </div>
+                </div>
+                <div class="school-metrics">
+                  ${
+                    state.home
+                      ? m
+                        ? `<span class="metric-val tabular-nums">${m.distanceKm.toFixed(2)} km</span>
+                           <span style="color:var(--text-subtle)">&bull;</span>
+                           <span class="metric-val tabular-nums">${formatDuration(m.durationMinutes)}</span>
+                           <span class="badge ${m.source === "osrm" ? "badge-osrm" : "badge-offline"}">${m.source === "osrm" ? "OSRM" : "Estimasi Offline"}</span>`
+                        : `<span style="color:var(--text-subtle);">Menghitung rute...</span>`
+                      : `<span style="color:var(--text-subtle);">Pilih lokasi rumah untuk menghitung jarak.</span>`
+                  }
+                  ${
+                    gmapsUrl
+                      ? `<a class="btn btn-sm btn-accent" style="margin-left:auto;" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">Buka di Google Maps</a>`
+                      : ""
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      // Summary
+      let totalKm = 0;
+      let totalMin = 0;
+      state.schools.forEach((s) => {
+        const m = state.metrics[s.id];
+        if (m) {
+          totalKm += m.distanceKm;
+          totalMin += m.durationMinutes;
+        }
+      });
+      document.getElementById("sumSchools").textContent = String(state.schools.length);
+      document.getElementById("sumDistance").textContent = `${totalKm.toFixed(2)} km`;
+      document.getElementById("sumDuration").textContent = formatDuration(totalMin);
+
+      const multiWrap = document.getElementById("gmapsMultiWrap");
+      const batches = buildMultiGmapsBatches(state.home, state.schools);
+      if (batches.length === 0) {
+        multiWrap.innerHTML = `<button class="btn btn-primary btn-block" disabled>Pilih Rumah &amp; Sekolah untuk Buka Google Maps</button>`;
+      } else {
+        multiWrap.innerHTML = batches
+          .map(
+            (b) =>
+              `<a class="btn btn-primary btn-block" href="${b.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.label)}</a>`
+          )
+          .join("");
+      }
+
+      renderMap();
+    }
+
+    // --- Actions ---
+    window.moveSchool = function (id, dir) {
+      const idx = state.schools.findIndex((s) => s.id === id);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= state.schools.length) return;
+      const [item] = state.schools.splice(idx, 1);
+      state.schools.splice(target, 0, item);
+      saveState();
+      renderAll();
+    };
+
+    window.deleteSchool = function (id) {
+      state.schools = state.schools.filter((s) => s.id !== id);
+      delete state.metrics[id];
+      if (state.activeSchoolId === id) state.activeSchoolId = null;
+      saveState();
+      renderAll();
+    };
+
+    // Debounced search binding
+    function bindSearch(inputEl, resultsEl, onSelect) {
+      let timer = null;
+      inputEl.addEventListener("input", () => {
+        clearTimeout(timer);
+        const q = inputEl.value.trim();
+        if (q.length < 3) {
+          resultsEl.classList.add("hidden");
+          return;
+        }
+        timer = setTimeout(async () => {
+          resultsEl.innerHTML = `<div class="search-item" style="color:var(--text-subtle);">Mencari alamat...</div>`;
+          resultsEl.classList.remove("hidden");
+          try {
+            const items = await searchNominatim(q);
+            if (items.length === 0) {
+              resultsEl.innerHTML = `<div class="search-item" style="color:var(--text-subtle);">Tidak ditemukan. Coba klik di peta.</div>`;
+              return;
+            }
+            resultsEl.innerHTML = items
+              .map(
+                (it, i) =>
+                  `<button type="button" class="search-item" data-idx="${i}">${escapeHtml(it.address)}</button>`
+              )
+              .join("");
+            resultsEl.querySelectorAll("button[data-idx]").forEach((btn) => {
+              btn.addEventListener("click", () => {
+                const chosen = items[Number(btn.dataset.idx)];
+                onSelect(chosen);
+                resultsEl.classList.add("hidden");
+              });
+            });
+          } catch {
+            resultsEl.innerHTML = `<div class="search-item" style="color:var(--danger);">Gagal mencari alamat.</div>`;
+          }
+        }, 450);
+      });
+    }
+
+    bindSearch(document.getElementById("homeSearch"), document.getElementById("homeResults"), (loc) => {
+      state.home = loc;
+      saveState();
+      renderAll();
+      fitMapBounds();
+      scheduleRouteCalculation();
+    });
+
+    bindSearch(document.getElementById("schoolSearch"), document.getElementById("schoolResults"), (loc) => {
+      state.pendingSchoolLoc = loc;
+      document.getElementById("schoolSearch").value = loc.address;
+      renderAll();
+    });
+
+    // Event Listeners
+    document.getElementById("techName").addEventListener("input", (e) => {
+      state.technicianName = e.target.value;
+      saveState();
+    });
+
+    document.getElementById("btnPickHome").addEventListener("click", () => {
+      state.pickMode = state.pickMode === "home" ? null : "home";
+      renderAll();
+    });
+
+    document.getElementById("btnPickSchool").addEventListener("click", () => {
+      state.pickMode = state.pickMode === "school" ? null : "school";
+      renderAll();
+    });
+
+    document.getElementById("btnCancelPick").addEventListener("click", () => {
+      state.pickMode = null;
+      renderAll();
+    });
+
+    document.getElementById("btnToggleHomeManual").addEventListener("click", () => {
+      document.getElementById("homeManualBox").classList.toggle("hidden");
+    });
+
+    document.getElementById("btnToggleSchoolManual").addEventListener("click", () => {
+      document.getElementById("schoolManualBox").classList.toggle("hidden");
+    });
+
+    document.getElementById("btnApplyHomeManual").addEventListener("click", () => {
+      const lat = parseFloat(document.getElementById("homeLat").value);
+      const lng = parseFloat(document.getElementById("homeLng").value);
+      if (!isValidCoord(lat, lng)) {
+        alert("Koordinat rumah tidak valid.");
+        return;
+      }
+      state.home = { lat, lng, address: `Koordinat Manual (${lat.toFixed(5)}, ${lng.toFixed(5)})` };
+      saveState();
+      renderAll();
+      fitMapBounds();
+      scheduleRouteCalculation();
+    });
+
+    document.getElementById("btnGpsHome").addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        alert("Browser tidak mendukung GPS.");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.home = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            address: "Lokasi GPS Saat Ini",
+          };
+          saveState();
+          renderAll();
+          fitMapBounds();
+          scheduleRouteCalculation();
+        },
+        () => alert("Gagal mengambil lokasi GPS.")
+      );
+    });
+
+    document.getElementById("btnAddSchool").addEventListener("click", () => {
+      const name = document.getElementById("schoolName").value.trim();
+      if (!name) {
+        alert("Masukkan nama sekolah terlebih dahulu.");
+        return;
+      }
+      let loc = state.pendingSchoolLoc;
+      const latManual = parseFloat(document.getElementById("schoolLat").value);
+      const lngManual = parseFloat(document.getElementById("schoolLng").value);
+      if (!loc && isValidCoord(latManual, lngManual)) {
+        loc = { lat: latManual, lng: lngManual, address: `Koordinat Manual (${latManual.toFixed(5)}, ${lngManual.toFixed(5)})` };
+      }
+      if (!loc) {
+        alert("Pilih lokasi sekolah (cari alamat, klik di peta, atau input Lat/Lng).");
+        return;
+      }
+      const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+      state.schools.push({ id, name, location: loc });
+      state.pendingSchoolLoc = null;
+      document.getElementById("schoolName").value = "";
+      document.getElementById("schoolSearch").value = "";
+      document.getElementById("schoolLat").value = "";
+      document.getElementById("schoolLng").value = "";
+      saveState();
+      renderAll();
+      fitMapBounds();
+      scheduleRouteCalculation();
+    });
+
+    map.on("click", (e) => {
+      if (!state.pickMode) return;
+      const loc = {
+        lat: e.latlng.lat,
+        lng: e.latlng.lng,
+        address: `Pin Peta (${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)})`,
+      };
+      if (state.pickMode === "home") {
+        state.home = loc;
+        state.pickMode = null;
+        saveState();
+        renderAll();
+        scheduleRouteCalculation();
+      } else if (state.pickMode === "school") {
+        state.pendingSchoolLoc = loc;
+        state.pickMode = null;
+        renderAll();
+      }
+    });
+
+    document.getElementById("btnFitBounds").addEventListener("click", fitMapBounds);
+
+    document.getElementById("btnSample").addEventListener("click", () => {
+      state.technicianName = "Budi Santoso";
+      state.home = {
+        lat: -6.2297,
+        lng: 106.8295,
+        address: "Jl. HR Rasuna Said, Kuningan, Jakarta Selatan",
+      };
+      state.schools = [
+        {
+          id: "sample-1",
+          name: "SMKN 1 Jakarta",
+          location: { lat: -6.1645, lng: 106.8342, address: "Jl. Budi Utomo No.7, Jakarta Pusat" },
+        },
+        {
+          id: "sample-2",
+          name: "SMAN 8 Jakarta",
+          location: { lat: -6.2244, lng: 106.8601, address: "Jl. Taman Bukit Duri, Tebet, Jakarta Selatan" },
+        },
+        {
+          id: "sample-3",
+          name: "SMAN 70 Jakarta",
+          location: { lat: -6.2429, lng: 106.7975, address: "Jl. Bulungan Blok C, Kebayoran Baru, Jakarta Selatan" },
+        },
+      ];
+      saveState();
+      renderAll();
+      fitMapBounds();
+      scheduleRouteCalculation();
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => {
+      state.technicianName = "";
+      state.home = null;
+      state.schools = [];
+      state.metrics = {};
+      state.pendingSchoolLoc = null;
+      state.pickMode = null;
+      localStorage.removeItem(STORAGE_KEY);
+      renderAll();
+    });
+
+    // Boot
+    loadState();
+    renderAll();
+    fitMapBounds();
+    if (state.home && state.schools.length > 0) {
+      scheduleRouteCalculation();
+    }
+  </script>
+</body>
+</html>
