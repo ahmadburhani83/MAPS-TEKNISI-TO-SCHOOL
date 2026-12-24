@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -9,7 +9,9 @@ import {
   ArrowUp,
   CheckCircle2,
   Clock,
+  CloudUpload,
   Crosshair,
+  Database,
   ExternalLink,
   Home,
   Loader2,
@@ -31,7 +33,16 @@ import {
   buildMultiStopGoogleMapsBatches,
   buildSingleGoogleMapsUrl,
 } from "@/lib/gmaps";
+import {
+  APPS_SCRIPT_STORAGE_KEY,
+  isValidAppsScriptUrl,
+} from "@/lib/apps-script-template";
 import { AddressSearchInput } from "@/components/AddressSearchInput";
+import {
+  GoogleSheetsPanel,
+  type GoogleSheetsTab,
+  type SavedTechnician,
+} from "@/components/GoogleSheetsPanel";
 
 const InteractiveMap = dynamic(() => import("@/components/InteractiveMap"), {
   ssr: false,
@@ -42,6 +53,37 @@ const InteractiveMap = dynamic(() => import("@/components/InteractiveMap"), {
     </div>
   ),
 });
+
+const appsScriptListeners = new Set<() => void>();
+
+function subscribeAppsScriptUrl(listener: () => void) {
+  appsScriptListeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === APPS_SCRIPT_STORAGE_KEY) {
+      listener();
+    }
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", onStorage);
+  }
+  return () => {
+    appsScriptListeners.delete(listener);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", onStorage);
+    }
+  };
+}
+
+function readAppsScriptUrlSnapshot(): string {
+  if (typeof window === "undefined") {
+    return "";
+  }
+  try {
+    return window.localStorage.getItem(APPS_SCRIPT_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 export function TechnicianDashboard() {
   const {
@@ -73,6 +115,129 @@ export function TechnicianDashboard() {
   // State geolocation GPS
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
+
+  // State Google Sheets & Database Sekolah
+  const appsScriptUrl = useSyncExternalStore(
+    subscribeAppsScriptUrl,
+    readAppsScriptUrlSnapshot,
+    () => ""
+  );
+  const [isSheetsPanelOpen, setIsSheetsPanelOpen] = useState(false);
+  const [sheetsPanelTab, setSheetsPanelTab] =
+    useState<GoogleSheetsTab>("technicians");
+  const [isSavingTechToSheets, setIsSavingTechToSheets] = useState(false);
+  const [techSheetsMessage, setTechSheetsMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const handleAppsScriptUrlChange = useCallback((nextUrl: string) => {
+    if (typeof window !== "undefined") {
+      try {
+        if (nextUrl) {
+          window.localStorage.setItem(APPS_SCRIPT_STORAGE_KEY, nextUrl);
+        } else {
+          window.localStorage.removeItem(APPS_SCRIPT_STORAGE_KEY);
+        }
+      } catch {
+        // Abaikan jika storage diblokir
+      }
+    }
+    appsScriptListeners.forEach((listener) => listener());
+  }, []);
+
+  const openSheetsPanel = useCallback((tab: GoogleSheetsTab) => {
+    setSheetsPanelTab(tab);
+    setIsSheetsPanelOpen(true);
+  }, []);
+
+  const handleSaveTechnicianToSheets = useCallback(async () => {
+    const trimmedName = state.home.technicianName.trim();
+    if (trimmedName.length < 2) {
+      setTechSheetsMessage({
+        type: "error",
+        text: "Isi nama teknisi (minimal 2 karakter) sebelum menyimpan.",
+      });
+      return;
+    }
+
+    if (!isValidAppsScriptUrl(appsScriptUrl)) {
+      setTechSheetsMessage({
+        type: "error",
+        text: "URL Google Apps Script belum diatur. Silakan atur di panel Pengaturan.",
+      });
+      openSheetsPanel("settings");
+      return;
+    }
+
+    setIsSavingTechToSheets(true);
+    setTechSheetsMessage(null);
+
+    try {
+      const response = await fetch("/api/sheets", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-apps-script-url": appsScriptUrl.trim(),
+        },
+        body: JSON.stringify({
+          action: "saveTechnician",
+          technicianName: trimmedName,
+          address: state.home.location?.address ?? "",
+          lat: state.home.location?.lat ?? null,
+          lng: state.home.location?.lng ?? null,
+        }),
+      });
+
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+      };
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Gagal menyimpan teknisi ke Google Sheets.");
+      }
+
+      setTechSheetsMessage({
+        type: "success",
+        text: `Data "${trimmedName}" tersimpan ke Google Sheets.`,
+      });
+    } catch (err) {
+      setTechSheetsMessage({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal menyimpan teknisi ke Google Sheets.",
+      });
+    } finally {
+      setIsSavingTechToSheets(false);
+    }
+  }, [appsScriptUrl, openSheetsPanel, state.home.location, state.home.technicianName]);
+
+  const handleUseTechnicianFromSheets = useCallback(
+    (tech: SavedTechnician) => {
+      updateTechnicianName(tech.technicianName);
+      if (tech.lat !== null && tech.lng !== null) {
+        updateHomeLocation({
+          lat: tech.lat,
+          lng: tech.lng,
+          address: tech.address || undefined,
+        });
+        setTechSheetsMessage({
+          type: "success",
+          text: `Teknisi "${tech.technicianName}" dimuat dari Google Sheets.`,
+        });
+      } else {
+        updateHomeLocation(null);
+        setTechSheetsMessage({
+          type: "error",
+          text: `Teknisi "${tech.technicianName}" dimuat, namun belum memiliki koordinat rumah.`,
+        });
+      }
+    },
+    [updateHomeLocation, updateTechnicianName]
+  );
 
   const homeLocation = state.home.location;
   const schools = state.schools;
@@ -274,6 +439,16 @@ export function TechnicianDashboard() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              onClick={() => openSheetsPanel("schools")}
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-900 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              title="Buka Google Sheets & Database Sekolah Kemendikbud"
+            >
+              <Database className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sheets &amp; DB Sekolah</span>
+              <span className="sm:hidden">Sheets</span>
+            </button>
+            <button
+              type="button"
               onClick={loadSampleData}
               className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               title="Muat contoh data Jakarta"
@@ -426,6 +601,41 @@ export function TechnicianDashboard() {
                     </p>
                   ) : null}
                 </div>
+              ) : null}
+
+              <div className="flex items-center gap-2 border-t border-zinc-100 pt-2.5">
+                <button
+                  type="button"
+                  onClick={handleSaveTechnicianToSheets}
+                  disabled={isSavingTechToSheets}
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50"
+                >
+                  {isSavingTechToSheets ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CloudUpload className="h-3.5 w-3.5" />
+                  )}
+                  Simpan ke Google Sheets
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSheetsPanel("technicians")}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+                >
+                  Muat Teknisi
+                </button>
+              </div>
+
+              {techSheetsMessage ? (
+                <p
+                  className={`text-xs ${
+                    techSheetsMessage.type === "success"
+                      ? "text-emerald-700"
+                      : "text-rose-600"
+                  }`}
+                >
+                  {techSheetsMessage.text}
+                </p>
               ) : null}
             </div>
           </section>
@@ -818,6 +1028,18 @@ export function TechnicianDashboard() {
           onSelectSchool={(id) => setActiveSchoolId(id)}
         />
       </main>
+
+      {isSheetsPanelOpen ? (
+        <GoogleSheetsPanel
+          isOpen={isSheetsPanelOpen}
+          initialTab={sheetsPanelTab}
+          onClose={() => setIsSheetsPanelOpen(false)}
+          appsScriptUrl={appsScriptUrl}
+          onAppsScriptUrlChange={handleAppsScriptUrlChange}
+          onUseTechnician={handleUseTechnicianFromSheets}
+          onAddSchoolToRoute={(name, location) => addSchool(name, location)}
+        />
+      ) : null}
     </div>
   );
 }

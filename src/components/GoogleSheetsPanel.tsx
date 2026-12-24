@@ -1,0 +1,1063 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  CloudDownload,
+  CloudUpload,
+  Copy,
+  Database,
+  Loader2,
+  MapPin,
+  Plus,
+  RefreshCw,
+  Settings,
+  Trash2,
+  UserCheck,
+  Users,
+  X,
+} from "lucide-react";
+import type { GeoPoint } from "@/types/maps";
+import {
+  APPS_SCRIPT_CODE_GS,
+  isValidAppsScriptUrl,
+} from "@/lib/apps-script-template";
+import {
+  EAST_JAVA_REGIONS,
+  KEMENDIKBUD_JENJANG_OPTIONS,
+  type KemendikbudSchool,
+} from "@/lib/kemendikbud";
+import { searchAddress } from "@/lib/nominatim";
+
+export type GoogleSheetsTab = "technicians" | "schools" | "settings";
+
+export interface SavedTechnician {
+  id: string;
+  technicianName: string;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+  updatedAt: string;
+}
+
+interface GoogleSheetsPanelProps {
+  isOpen: boolean;
+  initialTab?: GoogleSheetsTab;
+  onClose: () => void;
+  appsScriptUrl: string;
+  onAppsScriptUrlChange: (url: string) => void;
+  onUseTechnician: (technician: SavedTechnician) => void;
+  onAddSchoolToRoute: (name: string, location: GeoPoint) => void;
+}
+
+function formatSchoolAddress(school: KemendikbudSchool): string {
+  return [school.alamat, school.kecamatan, school.kabupatenKota]
+    .filter((part) => part.trim().length > 0)
+    .join(", ");
+}
+
+export function GoogleSheetsPanel({
+  isOpen,
+  initialTab = "technicians",
+  onClose,
+  appsScriptUrl,
+  onAppsScriptUrlChange,
+  onUseTechnician,
+  onAddSchoolToRoute,
+}: GoogleSheetsPanelProps) {
+  const [activeTab, setActiveTab] = useState<GoogleSheetsTab>(initialTab);
+
+  // Tab 1: Teknisi
+  const [technicians, setTechnicians] = useState<SavedTechnician[]>([]);
+  const [isLoadingTechs, setIsLoadingTechs] = useState(false);
+  const [deletingTechId, setDeletingTechId] = useState<string | null>(null);
+  const [techError, setTechError] = useState<string | null>(null);
+  const [techNotice, setTechNotice] = useState<string | null>(null);
+
+  // Tab 2: Database Sekolah Kemendikbud
+  const [selectedRegion, setSelectedRegion] = useState<string>(
+    EAST_JAVA_REGIONS[0].code
+  );
+  const [selectedJenjang, setSelectedJenjang] = useState<string>("ALL");
+  const [schoolSearch, setSchoolSearch] = useState<string>("");
+  const [page, setPage] = useState<number>(1);
+  const [totalData, setTotalData] = useState<number>(0);
+  const [schools, setSchools] = useState<KemendikbudSchool[]>([]);
+  const [schoolsSource, setSchoolsSource] = useState<
+    "kemendikbud" | "sheets" | null
+  >(null);
+  const [isFetchingSchools, setIsFetchingSchools] = useState(false);
+  const [isSavingSchools, setIsSavingSchools] = useState(false);
+  const [isLoadingSheetSchools, setIsLoadingSheetSchools] = useState(false);
+  const [schoolError, setSchoolError] = useState<string | null>(null);
+  const [schoolNotice, setSchoolNotice] = useState<string | null>(null);
+  const [addingNpsn, setAddingNpsn] = useState<string | null>(null);
+  const [addedNpsnSet, setAddedNpsnSet] = useState<Record<string, boolean>>({});
+
+  // Tab 3: Pengaturan Apps Script
+  const [urlDraft, setUrlDraft] = useState<string>(appsScriptUrl);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [urlSavedNotice, setUrlSavedNotice] = useState(false);
+
+  const hasValidUrl = isValidAppsScriptUrl(appsScriptUrl);
+
+  const handleLoadTechnicians = useCallback(async () => {
+    if (!isValidAppsScriptUrl(appsScriptUrl)) {
+      setTechError(
+        "URL Google Apps Script belum diatur. Silakan isi di tab Pengaturan Apps Script."
+      );
+      return;
+    }
+
+    setIsLoadingTechs(true);
+    setTechError(null);
+    setTechNotice(null);
+
+    try {
+      const response = await fetch("/api/sheets?action=listTechnicians", {
+        method: "GET",
+        headers: {
+          "x-apps-script-url": appsScriptUrl.trim(),
+        },
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        technicians?: SavedTechnician[];
+        error?: string;
+      };
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Gagal memuat daftar teknisi.");
+      }
+
+      const list = Array.isArray(data.technicians) ? data.technicians : [];
+      setTechnicians(list);
+      setTechNotice(`Berhasil memuat ${list.length} teknisi dari Google Sheets.`);
+    } catch (err) {
+      setTechError(
+        err instanceof Error ? err.message : "Gagal memuat daftar teknisi."
+      );
+    } finally {
+      setIsLoadingTechs(false);
+    }
+  }, [appsScriptUrl]);
+
+  const handleDeleteTechnician = useCallback(
+    async (tech: SavedTechnician) => {
+      if (!isValidAppsScriptUrl(appsScriptUrl)) {
+        setTechError("URL Google Apps Script belum valid.");
+        return;
+      }
+
+      setDeletingTechId(tech.id);
+      setTechError(null);
+      setTechNotice(null);
+
+      try {
+        const response = await fetch("/api/sheets", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-apps-script-url": appsScriptUrl.trim(),
+          },
+          body: JSON.stringify({
+            action: "deleteTechnician",
+            id: tech.id,
+          }),
+        });
+        const data = (await response.json()) as {
+          ok?: boolean;
+          error?: string;
+        };
+
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error || "Gagal menghapus teknisi.");
+        }
+
+        setTechnicians((prev) => prev.filter((item) => item.id !== tech.id));
+        setTechNotice(`Teknisi "${tech.technicianName}" berhasil dihapus.`);
+      } catch (err) {
+        setTechError(
+          err instanceof Error ? err.message : "Gagal menghapus teknisi."
+        );
+      } finally {
+        setDeletingTechId(null);
+      }
+    },
+    [appsScriptUrl]
+  );
+
+  const handleFetchKemendikbud = useCallback(
+    async (targetPage = 1) => {
+      setIsFetchingSchools(true);
+      setSchoolError(null);
+      setSchoolNotice(null);
+
+      try {
+        const params = new URLSearchParams({
+          kodeKabKota: selectedRegion,
+          page: String(targetPage),
+          perPage: "100",
+        });
+        if (selectedJenjang !== "ALL") {
+          params.set("jenjang", selectedJenjang);
+        }
+        if (schoolSearch.trim()) {
+          params.set("q", schoolSearch.trim());
+        }
+
+        const response = await fetch(
+          `/api/kemendikbud/schools?${params.toString()}`
+        );
+        const data = (await response.json()) as {
+          ok?: boolean;
+          schools?: KemendikbudSchool[];
+          totalData?: number;
+          page?: number;
+          error?: string;
+        };
+
+        if (!response.ok || !data.ok) {
+          throw new Error(
+            data.error || "Gagal mengambil data sekolah Kemendikbud."
+          );
+        }
+
+        const list = Array.isArray(data.schools) ? data.schools : [];
+        setSchools(list);
+        setTotalData(data.totalData ?? list.length);
+        setPage(data.page ?? targetPage);
+        setSchoolsSource("kemendikbud");
+        setSchoolNotice(
+          `Ditemukan ${list.length} sekolah Kemendikbud (Non-Kemenag) pada halaman ${
+            data.page ?? targetPage
+          }.`
+        );
+      } catch (err) {
+        setSchoolError(
+          err instanceof Error
+            ? err.message
+            : "Gagal mengambil data sekolah Kemendikbud."
+        );
+      } finally {
+        setIsFetchingSchools(false);
+      }
+    },
+    [selectedRegion, selectedJenjang, schoolSearch]
+  );
+
+  const handleSaveSchoolsToSheets = useCallback(async () => {
+    if (!isValidAppsScriptUrl(appsScriptUrl)) {
+      setSchoolError(
+        "URL Google Apps Script belum diatur. Silakan isi di tab Pengaturan Apps Script."
+      );
+      return;
+    }
+    if (schools.length === 0) {
+      setSchoolError("Tidak ada data sekolah untuk disimpan.");
+      return;
+    }
+
+    setIsSavingSchools(true);
+    setSchoolError(null);
+    setSchoolNotice(null);
+
+    try {
+      const response = await fetch("/api/sheets", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-apps-script-url": appsScriptUrl.trim(),
+        },
+        body: JSON.stringify({
+          action: "saveSchools",
+          schools,
+        }),
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        inserted?: number;
+        updated?: number;
+        total?: number;
+        error?: string;
+      };
+
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Gagal menyimpan sekolah ke Google Sheets.");
+      }
+
+      setSchoolNotice(
+        `Tersimpan ke Google Sheets: ${data.inserted ?? 0} baru, ${
+          data.updated ?? 0
+        } diperbarui (Total baris: ${data.total ?? 0}).`
+      );
+    } catch (err) {
+      setSchoolError(
+        err instanceof Error
+          ? err.message
+          : "Gagal menyimpan sekolah ke Google Sheets."
+      );
+    } finally {
+      setIsSavingSchools(false);
+    }
+  }, [appsScriptUrl, schools]);
+
+  const handleLoadSchoolsFromSheets = useCallback(async () => {
+    if (!isValidAppsScriptUrl(appsScriptUrl)) {
+      setSchoolError(
+        "URL Google Apps Script belum diatur. Silakan isi di tab Pengaturan Apps Script."
+      );
+      return;
+    }
+
+    setIsLoadingSheetSchools(true);
+    setSchoolError(null);
+    setSchoolNotice(null);
+
+    try {
+      const params = new URLSearchParams({ action: "listSchools" });
+      if (selectedRegion !== "ALL") {
+        params.set("kabupaten", selectedRegion);
+      }
+      if (schoolSearch.trim()) {
+        params.set("q", schoolSearch.trim());
+      }
+
+      const response = await fetch(`/api/sheets?${params.toString()}`, {
+        method: "GET",
+        headers: {
+          "x-apps-script-url": appsScriptUrl.trim(),
+        },
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        schools?: KemendikbudSchool[];
+        error?: string;
+      };
+
+      if (!response.ok || !data.ok) {
+        throw new Error(
+          data.error || "Gagal memuat data sekolah dari Google Sheets."
+        );
+      }
+
+      const loaded = Array.isArray(data.schools) ? data.schools : [];
+      const filteredByJenjang =
+        selectedJenjang !== "ALL"
+          ? loaded.filter(
+              (s) => s.jenjang.toUpperCase() === selectedJenjang.toUpperCase()
+            )
+          : loaded;
+
+      setSchools(filteredByJenjang);
+      setTotalData(filteredByJenjang.length);
+      setPage(1);
+      setSchoolsSource("sheets");
+      setSchoolNotice(
+        `Berhasil memuat ${filteredByJenjang.length} sekolah dari sheet Sekolah_Kemendikbud.`
+      );
+    } catch (err) {
+      setSchoolError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat data sekolah dari Google Sheets."
+      );
+    } finally {
+      setIsLoadingSheetSchools(false);
+    }
+  }, [appsScriptUrl, selectedRegion, selectedJenjang, schoolSearch]);
+
+  const handleAddRowToRoute = useCallback(
+    async (school: KemendikbudSchool) => {
+      setSchoolError(null);
+      const formattedAddress = formatSchoolAddress(school);
+
+      if (school.lat !== null && school.lng !== null) {
+        onAddSchoolToRoute(school.namaSekolah, {
+          lat: school.lat,
+          lng: school.lng,
+          address: formattedAddress || undefined,
+        });
+        setAddedNpsnSet((prev) => ({ ...prev, [school.npsn]: true }));
+        return;
+      }
+
+      // Fallback Nominatim jika koordinat dari Kemendikbud kosong
+      setAddingNpsn(school.npsn);
+      try {
+        const query = [
+          school.namaSekolah,
+          school.kecamatan,
+          school.kabupatenKota,
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const results = await searchAddress(query);
+        if (results.length > 0) {
+          onAddSchoolToRoute(school.namaSekolah, {
+            lat: results[0].lat,
+            lng: results[0].lng,
+            address: formattedAddress || results[0].displayName,
+          });
+          setAddedNpsnSet((prev) => ({ ...prev, [school.npsn]: true }));
+          setSchoolNotice(
+            `Koordinat "${school.namaSekolah}" dilengkapi via Nominatim & ditambahkan ke rute.`
+          );
+        } else {
+          setSchoolError(
+            `Sekolah "${school.namaSekolah}" (NPSN ${school.npsn}) belum memiliki koordinat valid di Kemendikbud dan tidak ditemukan di Nominatim.`
+          );
+        }
+      } catch {
+        setSchoolError(
+          `Gagal mencari koordinat fallback untuk "${school.namaSekolah}".`
+        );
+      } finally {
+        setAddingNpsn(null);
+      }
+    },
+    [onAddSchoolToRoute]
+  );
+
+  const handleCopyCode = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(APPS_SCRIPT_CODE_GS);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Fallback tidak diperlukan jika clipboard diblokir
+    }
+  }, []);
+
+  const handleSaveAppsScriptUrl = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      onAppsScriptUrlChange(urlDraft.trim());
+      setUrlSavedNotice(true);
+      setTimeout(() => setUrlSavedNotice(false), 2500);
+    },
+    [onAppsScriptUrlChange, urlDraft]
+  );
+
+  if (!isOpen) {
+    return null;
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-3 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="google-sheets-panel-title"
+    >
+      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl">
+        {/* Header Modal */}
+        <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-900">
+              <Database className="h-4 w-4" />
+            </div>
+            <div>
+              <h2
+                id="google-sheets-panel-title"
+                className="text-sm font-semibold tracking-tight text-zinc-900"
+              >
+                Google Sheets &amp; Database Sekolah Kemendikbud
+              </h2>
+              <p className="text-[11px] text-zinc-500">
+                Sinkronisasi data teknisi &amp; sekolah Non-Kemenag 8 wilayah
+                Jawa Timur
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`hidden items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${
+                hasValidUrl
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-amber-200 bg-amber-50 text-amber-700"
+              }`}
+            >
+              {hasValidUrl ? "Apps Script Terhubung" : "URL Belum Diatur"}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup panel Google Sheets"
+              className="rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex flex-wrap gap-1 border-b border-zinc-200 bg-zinc-50/70 px-5 py-2.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("technicians")}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 ${
+              activeTab === "technicians"
+                ? "border-zinc-900 bg-zinc-900 text-white"
+                : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            Teknisi (Google Sheets)
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("schools")}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 ${
+              activeTab === "schools"
+                ? "border-zinc-900 bg-zinc-900 text-white"
+                : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+            }`}
+          >
+            <Database className="h-3.5 w-3.5" />
+            Database Sekolah Kemendikbud
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("settings")}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 ${
+              activeTab === "settings"
+                ? "border-zinc-900 bg-zinc-900 text-white"
+                : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5" />
+            Pengaturan Apps Script
+          </button>
+        </div>
+
+        {/* Body Content */}
+        <div className="flex-1 overflow-y-auto p-5">
+          {/* TAB 1: TEKNISI */}
+          {activeTab === "technicians" ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+                <div>
+                  <h3 className="text-xs font-semibold text-zinc-900">
+                    Daftar Teknisi Tersimpan (Sheet: Teknisi)
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                    Muat nama teknisi &amp; lokasi rumah dari Google Sheets untuk
+                    langsung menghitung rute.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!hasValidUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("settings")}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100"
+                    >
+                      <Settings className="h-3.5 w-3.5" />
+                      Atur URL Apps Script
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={handleLoadTechnicians}
+                    disabled={isLoadingTechs}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    {isLoadingTechs ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    Muat Daftar Teknisi
+                  </button>
+                </div>
+              </div>
+
+              {techError ? (
+                <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{techError}</span>
+                </div>
+              ) : null}
+
+              {techNotice ? (
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{techNotice}</span>
+                </div>
+              ) : null}
+
+              {technicians.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 px-4 py-8 text-center text-xs text-zinc-500">
+                  Belum ada data teknisi dimuat. Klik &ldquo;Muat Daftar
+                  Teknisi&rdquo; atau simpan teknisi dari panel utama.
+                </div>
+              ) : (
+                <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+                  {technicians.map((tech) => (
+                    <li
+                      key={tech.id}
+                      className="flex flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-zinc-900">
+                            {tech.technicianName}
+                          </span>
+                          {tech.lat !== null && tech.lng !== null ? (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-600 tabular-nums">
+                              <MapPin className="h-3 w-3 text-zinc-500" />
+                              {tech.lat.toFixed(5)}, {tech.lng.toFixed(5)}
+                            </span>
+                          ) : (
+                            <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">
+                              Tanpa koordinat
+                            </span>
+                          )}
+                        </div>
+                        <p className="line-clamp-1 text-xs text-zinc-500">
+                          {tech.address || "Alamat belum diisi"}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUseTechnician(tech);
+                            onClose();
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+                        >
+                          <UserCheck className="h-3.5 w-3.5" />
+                          Pakai
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTechnician(tech)}
+                          disabled={deletingTechId === tech.id}
+                          aria-label={`Hapus teknisi ${tech.technicianName}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                        >
+                          {deletingTechId === tech.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          Hapus
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+
+          {/* TAB 2: DATABASE SEKOLAH KEMENDIKBUD */}
+          {activeTab === "schools" ? (
+            <div className="space-y-4">
+              {/* Filter Bar */}
+              <div className="grid gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 md:grid-cols-12">
+                <div className="md:col-span-4">
+                  <label
+                    htmlFor="region-select"
+                    className="mb-1 block text-[11px] font-medium text-zinc-700"
+                  >
+                    Wilayah Jawa Timur (8 Daerah)
+                  </label>
+                  <select
+                    id="region-select"
+                    value={selectedRegion}
+                    onChange={(e) => setSelectedRegion(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  >
+                    {EAST_JAVA_REGIONS.map((region) => (
+                      <option key={region.code} value={region.code}>
+                        {region.label} ({region.code})
+                      </option>
+                    ))}
+                    <option value="ALL">
+                      Semua 8 Wilayah Jatim (Halaman 1)
+                    </option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-3">
+                  <label
+                    htmlFor="jenjang-select"
+                    className="mb-1 block text-[11px] font-medium text-zinc-700"
+                  >
+                    Jenjang (Non-Kemenag)
+                  </label>
+                  <select
+                    id="jenjang-select"
+                    value={selectedJenjang}
+                    onChange={(e) => setSelectedJenjang(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  >
+                    <option value="ALL">Semua Kemendikbud</option>
+                    {KEMENDIKBUD_JENJANG_OPTIONS.map((j) => (
+                      <option key={j} value={j}>
+                        {j}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-5">
+                  <label
+                    htmlFor="school-db-search"
+                    className="mb-1 block text-[11px] font-medium text-zinc-700"
+                  >
+                    Cari Nama Sekolah / NPSN / Kecamatan
+                  </label>
+                  <input
+                    id="school-db-search"
+                    type="text"
+                    value={schoolSearch}
+                    onChange={(e) => setSchoolSearch(e.target.value)}
+                    placeholder="Contoh: SMAN 1, 20502781, Jetis..."
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1 md:col-span-12">
+                  <button
+                    type="button"
+                    onClick={() => handleFetchKemendikbud(1)}
+                    disabled={isFetchingSchools}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    {isFetchingSchools ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CloudDownload className="h-3.5 w-3.5" />
+                    )}
+                    Ambil Data Kemendikbud
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSaveSchoolsToSheets}
+                    disabled={isSavingSchools || schools.length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-700 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isSavingSchools ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CloudUpload className="h-3.5 w-3.5" />
+                    )}
+                    Simpan ke Google Sheets ({schools.length})
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleLoadSchoolsFromSheets}
+                    disabled={isLoadingSheetSchools}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-100 disabled:opacity-50"
+                  >
+                    {isLoadingSheetSchools ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    Muat dari Google Sheets
+                  </button>
+                </div>
+              </div>
+
+              {schoolError ? (
+                <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{schoolError}</span>
+                </div>
+              ) : null}
+
+              {schoolNotice ? (
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{schoolNotice}</span>
+                </div>
+              ) : null}
+
+              {schools.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 px-4 py-8 text-center text-xs text-zinc-500">
+                  Pilih wilayah lalu klik &ldquo;Ambil Data Kemendikbud&rdquo;
+                  atau &ldquo;Muat dari Google Sheets&rdquo;. Madrasah Kemenag
+                  (MI, MTs, MA, RA, MAK) otomatis dikecualikan.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
+                    <span>
+                      Menampilkan{" "}
+                      <strong className="font-semibold text-zinc-900 tabular-nums">
+                        {schools.length}
+                      </strong>{" "}
+                      sekolah{" "}
+                      {schoolsSource === "kemendikbud"
+                        ? `(Total API wilayah: ${totalData.toLocaleString("id-ID")})`
+                        : "(dari Google Sheets)"}
+                    </span>
+
+                    {schoolsSource === "kemendikbud" &&
+                    selectedRegion !== "ALL" ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleFetchKemendikbud(page - 1)}
+                          disabled={page <= 1 || isFetchingSchools}
+                          className="rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
+                        >
+                          Sebelumnya
+                        </button>
+                        <span className="px-1.5 font-mono text-xs tabular-nums">
+                          Hal {page}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleFetchKemendikbud(page + 1)}
+                          disabled={
+                            isFetchingSchools || page * 100 >= totalData
+                          }
+                          className="rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
+                        >
+                          Berikutnya
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-semibold text-zinc-600">
+                          <th className="px-3 py-2.5">NPSN</th>
+                          <th className="px-3 py-2.5">Nama Sekolah</th>
+                          <th className="px-3 py-2.5">Jenjang</th>
+                          <th className="px-3 py-2.5">Alamat &amp; Wilayah</th>
+                          <th className="px-3 py-2.5">Koordinat</th>
+                          <th className="px-3 py-2.5 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {schools.map((school) => {
+                          const hasCoords =
+                            school.lat !== null && school.lng !== null;
+                          const isAdding = addingNpsn === school.npsn;
+                          const isAdded = Boolean(addedNpsnSet[school.npsn]);
+
+                          return (
+                            <tr
+                              key={school.npsn}
+                              className="hover:bg-zinc-50/70"
+                            >
+                              <td className="px-3 py-2.5 font-mono text-[11px] text-zinc-700 tabular-nums">
+                                {school.npsn}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="font-semibold text-zinc-900">
+                                  {school.namaSekolah}
+                                </div>
+                                <div className="text-[11px] text-zinc-500">
+                                  Status:{" "}
+                                  {school.status === "N"
+                                    ? "Negeri"
+                                    : school.status === "S"
+                                    ? "Swasta"
+                                    : school.status || "—"}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span className="inline-flex rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-700">
+                                  {school.jenjang || "—"}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-zinc-600">
+                                <div className="line-clamp-1">
+                                  {school.alamat || "—"}
+                                </div>
+                                <div className="text-[11px] text-zinc-500">
+                                  {[school.kecamatan, school.kabupatenKota]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-[11px] tabular-nums">
+                                {hasCoords ? (
+                                  <span className="text-zinc-700">
+                                    {school.lat?.toFixed(4)},{" "}
+                                    {school.lng?.toFixed(4)}
+                                  </span>
+                                ) : (
+                                  <span className="text-amber-700">
+                                    Kosong (Nominatim)
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddRowToRoute(school)}
+                                  disabled={isAdding}
+                                  className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                    isAdded
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                      : "border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800"
+                                  }`}
+                                >
+                                  {isAdding ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : isAdded ? (
+                                    <Check className="h-3 w-3" />
+                                  ) : (
+                                    <Plus className="h-3 w-3" />
+                                  )}
+                                  {isAdded ? "Ditambahkan" : "Tambah ke Rute"}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {/* TAB 3: PENGATURAN APPS SCRIPT */}
+          {activeTab === "settings" ? (
+            <div className="space-y-4">
+              <form
+                onSubmit={handleSaveAppsScriptUrl}
+                className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4"
+              >
+                <div>
+                  <label
+                    htmlFor="apps-script-url-input"
+                    className="mb-1.5 block text-xs font-semibold text-zinc-900"
+                  >
+                    URL Web App Google Apps Script
+                  </label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      id="apps-script-url-input"
+                      type="url"
+                      value={urlDraft}
+                      onChange={(e) => setUrlDraft(e.target.value)}
+                      placeholder="https://script.google.com/macros/s/.../exec"
+                      className="flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+                    >
+                      {urlSavedNotice ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          Tersimpan
+                        </>
+                      ) : (
+                        "Simpan URL"
+                      )}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-zinc-500">
+                    Disimpan aman di browser Anda (localStorage). Proxy server
+                    hanya mengizinkan URL{" "}
+                    <code className="rounded bg-zinc-200/70 px-1 py-0.5 text-[10px]">
+                      https://script.google.com/macros/s/
+                    </code>
+                    .
+                  </p>
+                </div>
+              </form>
+
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-3">
+                <h3 className="text-xs font-semibold text-zinc-900">
+                  Panduan Deploy Google Apps Script (4 Langkah)
+                </h3>
+                <ol className="list-inside list-decimal space-y-1.5 text-xs text-zinc-600">
+                  <li>
+                    Buka Google Sheets baru, lalu pilih menu{" "}
+                    <strong className="text-zinc-900">
+                      Extensions &rarr; Apps Script
+                    </strong>
+                    .
+                  </li>
+                  <li>
+                    Hapus kode default di{" "}
+                    <code className="rounded bg-zinc-100 px-1 py-0.5 text-[11px]">
+                      Code.gs
+                    </code>{" "}
+                    dan tempel seluruh kode di bawah ini, lalu simpan (Ctrl+S).
+                  </li>
+                  <li>
+                    Klik{" "}
+                    <strong className="text-zinc-900">
+                      Deploy &rarr; New deployment &rarr; Web app
+                    </strong>
+                    . Set{" "}
+                    <strong className="text-zinc-900">Execute as: Me</strong>{" "}
+                    dan{" "}
+                    <strong className="text-zinc-900">
+                      Who has access: Anyone
+                    </strong>
+                    .
+                  </li>
+                  <li>
+                    Salin URL Web App yang dihasilkan, tempel ke kolom di atas,
+                    lalu klik <strong className="text-zinc-900">Simpan URL</strong>
+                    . Sheet <code className="rounded bg-zinc-100 px-1">Teknisi</code>{" "}
+                    dan{" "}
+                    <code className="rounded bg-zinc-100 px-1">
+                      Sekolah_Kemendikbud
+                    </code>{" "}
+                    akan dibuat otomatis.
+                  </li>
+                </ol>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950">
+                <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
+                  <span className="font-mono text-[11px] font-medium text-zinc-300">
+                    google-apps-script/Code.gs
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
+                  >
+                    {copiedCode ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" />
+                        Tersalin
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        Salin Kode Apps Script
+                      </>
+                    )}
+                  </button>
+                </div>
+                <pre className="max-h-72 overflow-auto p-4 font-mono text-[11px] leading-relaxed text-zinc-200">
+                  <code>{APPS_SCRIPT_CODE_GS}</code>
+                </pre>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
