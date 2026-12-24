@@ -447,12 +447,12 @@ export function GoogleSheetsPanel({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-3 sm:p-6"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-zinc-950/50 p-2 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="google-sheets-panel-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl">
+      <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl">
         {/* Header Modal */}
         <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -835,7 +835,93 @@ export function GoogleSheetsPanel({
                     ) : null}
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+                  {/* Tampilan Kartu Responsif untuk Layar Kecil / Mobile */}
+                  <div className="space-y-2 md:hidden">
+                    {schools.map((school) => {
+                      const hasCoords =
+                        school.lat !== null && school.lng !== null;
+                      const isAdding = addingNpsn === school.npsn;
+                      const isAdded = Boolean(addedNpsnSet[school.npsn]);
+
+                      return (
+                        <div
+                          key={school.npsn}
+                          className="rounded-xl border border-zinc-200 bg-white p-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-zinc-900">
+                                {school.namaSekolah}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
+                                <span className="font-mono tabular-nums">
+                                  NPSN: {school.npsn}
+                                </span>
+                                <span>·</span>
+                                <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-medium text-zinc-700">
+                                  {school.jenjang || "—"}
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  {school.status === "N"
+                                    ? "Negeri"
+                                    : school.status === "S"
+                                    ? "Swasta"
+                                    : school.status || "—"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="mt-2 text-[11px] text-zinc-600">
+                            {school.alamat || "—"}
+                            {(school.kecamatan || school.kabupatenKota) &&
+                              ` · ${[school.kecamatan, school.kabupatenKota]
+                                .filter(Boolean)
+                                .join(", ")}`}
+                          </p>
+
+                          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-zinc-100 pt-2">
+                            <span className="font-mono text-[11px] tabular-nums">
+                              {hasCoords ? (
+                                <span className="text-zinc-600">
+                                  {school.lat?.toFixed(4)},{" "}
+                                  {school.lng?.toFixed(4)}
+                                </span>
+                              ) : (
+                                <span className="text-amber-700">
+                                  Koordinat via Nominatim
+                                </span>
+                              )}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => handleAddRowToRoute(school)}
+                              disabled={isAdding}
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                                isAdded
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : "border-zinc-900 bg-zinc-900 text-white"
+                              }`}
+                            >
+                              {isAdding ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : isAdded ? (
+                                <Check className="h-3 w-3" />
+                              ) : (
+                                <Plus className="h-3 w-3" />
+                              )}
+                              {isAdded ? "Ditambahkan" : "Tambah ke Rute"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tampilan Tabel untuk Desktop (md+) */}
+                  <div className="hidden overflow-x-auto rounded-xl border border-zinc-200 bg-white md:block">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
                         <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-semibold text-zinc-600">

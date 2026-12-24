@@ -421,31 +421,30 @@ export function TechnicianDashboard() {
       {/* Sidebar Kiri: Kontrol Input & Daftar Sekolah */}
       <aside className="flex w-full shrink-0 flex-col border-b border-zinc-200 bg-white lg:h-full lg:w-[460px] lg:border-r lg:border-b-0 xl:w-[490px]">
         {/* Header Workspace */}
-        <header className="flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-900 bg-zinc-900 text-white">
+        <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-200 px-4 py-3.5 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-900 bg-zinc-900 text-white">
               <Route className="h-4 w-4" />
             </div>
-            <div>
-              <h1 className="text-sm font-semibold tracking-tight text-zinc-900">
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-semibold tracking-tight text-zinc-900">
                 Maps Teknisi ke Sekolah
               </h1>
-              <p className="text-[11px] text-zinc-500">
-                Pemetaan Rute Kunjungan &amp; Estimasi Perjalanan
+              <p className="truncate text-[11px] text-zinc-500">
+                Pemetaan Rute &amp; Estimasi Perjalanan
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => openSheetsPanel("schools")}
-              className="inline-flex items-center gap-1 rounded-md border border-zinc-900 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-900 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               title="Buka Google Sheets & Database Sekolah Kemendikbud"
             >
-              <Database className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Sheets &amp; DB Sekolah</span>
-              <span className="sm:hidden">Sheets</span>
+              <Database className="h-3.5 w-3.5 shrink-0" />
+              <span>DB Sekolah</span>
             </button>
             <button
               type="button"
