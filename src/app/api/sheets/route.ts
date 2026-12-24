@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { APPS_SCRIPT_URL_PREFIX } from "@/lib/apps-script-template";
+import {
+  APPS_SCRIPT_URL_PREFIX,
+  DEFAULT_APPS_SCRIPT_URL,
+} from "@/lib/apps-script-template";
 
 const GetActionSchema = z.enum(["listTechnicians", "listSchools"]);
 
@@ -47,7 +50,7 @@ function resolveAppsScriptUrl(request: Request): string | null {
     request.headers.get("x-apps-script-url") ||
     process.env.APPS_SCRIPT_URL ||
     process.env.NEXT_PUBLIC_APPS_SCRIPT_URL ||
-    ""
+    DEFAULT_APPS_SCRIPT_URL
   ).trim();
 
   if (!candidate || !candidate.startsWith(APPS_SCRIPT_URL_PREFIX)) {

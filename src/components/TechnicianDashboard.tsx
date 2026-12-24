@@ -35,6 +35,7 @@ import {
 } from "@/lib/gmaps";
 import {
   APPS_SCRIPT_STORAGE_KEY,
+  DEFAULT_APPS_SCRIPT_URL,
   isValidAppsScriptUrl,
 } from "@/lib/apps-script-template";
 import { AddressSearchInput } from "@/components/AddressSearchInput";
@@ -76,12 +77,15 @@ function subscribeAppsScriptUrl(listener: () => void) {
 
 function readAppsScriptUrlSnapshot(): string {
   if (typeof window === "undefined") {
-    return "";
+    return DEFAULT_APPS_SCRIPT_URL;
   }
   try {
-    return window.localStorage.getItem(APPS_SCRIPT_STORAGE_KEY) ?? "";
+    return (
+      window.localStorage.getItem(APPS_SCRIPT_STORAGE_KEY) ||
+      DEFAULT_APPS_SCRIPT_URL
+    );
   } catch {
-    return "";
+    return DEFAULT_APPS_SCRIPT_URL;
   }
 }
 

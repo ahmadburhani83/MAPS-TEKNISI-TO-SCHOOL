@@ -1,5 +1,7 @@
 export const APPS_SCRIPT_STORAGE_KEY = "maps_teknisi_apps_script_url";
 export const APPS_SCRIPT_URL_PREFIX = "https://script.google.com/macros/s/";
+export const DEFAULT_APPS_SCRIPT_URL =
+  "https://script.google.com/macros/s/AKfycbyVq8GGroOOF9TY5yCJC8WwdMWdQ5oenJvcLU1Rh7-v6TP7pvEWCiwdjZgHwwHJvvI/exec";
 
 export function isValidAppsScriptUrl(url: string): boolean {
   return url.trim().startsWith(APPS_SCRIPT_URL_PREFIX);
