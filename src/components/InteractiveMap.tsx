@@ -162,15 +162,29 @@ export default function InteractiveMap({
       zoomControl: true,
     });
 
-    L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
+    });
+
+    const esriFallbackLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
       {
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        subdomains: "abcd",
-        maxZoom: 20,
+        attribution: "Tiles &copy; Esri &mdash; OpenStreetMap contributors",
+        maxZoom: 19,
       }
-    ).addTo(map);
+    );
+
+    let fallbackActivated = false;
+    osmLayer.on("tileerror", () => {
+      if (fallbackActivated) return;
+      fallbackActivated = true;
+      if (map.hasLayer(osmLayer)) map.removeLayer(osmLayer);
+      esriFallbackLayer.addTo(map);
+    });
+
+    osmLayer.addTo(map);
 
     const routesLayer = L.layerGroup().addTo(map);
     const markersLayer = L.layerGroup().addTo(map);
