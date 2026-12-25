@@ -83,7 +83,6 @@ export function GoogleSheetsPanel({
   const [selectedJenjang, setSelectedJenjang] = useState<string>("ALL");
   const [schoolSearch, setSchoolSearch] = useState<string>("");
   const [page, setPage] = useState<number>(1);
-  const [totalData, setTotalData] = useState<number>(0);
   const [schools, setSchools] = useState<KemendikbudSchool[]>([]);
   const [schoolsSource, setSchoolsSource] = useState<
     "kemendikbud" | "sheets" | null
@@ -189,17 +188,21 @@ export function GoogleSheetsPanel({
     [appsScriptUrl]
   );
 
-  const handleFetchKemendikbud = useCallback(
-    async (targetPage = 1) => {
-      setIsFetchingSchools(true);
-      setSchoolError(null);
-      setSchoolNotice(null);
+  const handleFetchKemendikbud = useCallback(async () => {
+    setIsFetchingSchools(true);
+    setSchoolError(null);
+    setSchoolNotice("Memulai pengambilan seluruh data sekolah Kemendikbud...");
 
-      try {
+    const fetchRegionAllPages = async (
+      regionCode: string,
+      regionLabel: string
+    ): Promise<KemendikbudSchool[]> => {
+      const perPage = 200;
+      const buildParams = (p: number) => {
         const params = new URLSearchParams({
-          kodeKabKota: selectedRegion,
-          page: String(targetPage),
-          perPage: "100",
+          kodeKabKota: regionCode,
+          page: String(p),
+          perPage: String(perPage),
         });
         if (selectedJenjang !== "ALL") {
           params.set("jenjang", selectedJenjang);
@@ -207,46 +210,96 @@ export function GoogleSheetsPanel({
         if (schoolSearch.trim()) {
           params.set("q", schoolSearch.trim());
         }
+        return params.toString();
+      };
 
-        const response = await fetch(
-          `/api/kemendikbud/schools?${params.toString()}`
+      const firstRes = await fetch(`/api/kemendikbud/schools?${buildParams(1)}`);
+      const firstData = (await firstRes.json()) as {
+        ok?: boolean;
+        schools?: KemendikbudSchool[];
+        totalData?: number;
+        error?: string;
+      };
+      if (!firstRes.ok || !firstData.ok) {
+        throw new Error(
+          firstData.error || `Gagal mengambil data ${regionLabel}.`
         );
-        const data = (await response.json()) as {
-          ok?: boolean;
-          schools?: KemendikbudSchool[];
-          totalData?: number;
-          page?: number;
-          error?: string;
-        };
-
-        if (!response.ok || !data.ok) {
-          throw new Error(
-            data.error || "Gagal mengambil data sekolah Kemendikbud."
-          );
-        }
-
-        const list = Array.isArray(data.schools) ? data.schools : [];
-        setSchools(list);
-        setTotalData(data.totalData ?? list.length);
-        setPage(data.page ?? targetPage);
-        setSchoolsSource("kemendikbud");
-        setSchoolNotice(
-          `Ditemukan ${list.length} sekolah Kemendikbud (Non-Kemenag) pada halaman ${
-            data.page ?? targetPage
-          }.`
-        );
-      } catch (err) {
-        setSchoolError(
-          err instanceof Error
-            ? err.message
-            : "Gagal mengambil data sekolah Kemendikbud."
-        );
-      } finally {
-        setIsFetchingSchools(false);
       }
-    },
-    [selectedRegion, selectedJenjang, schoolSearch]
-  );
+
+      const collected: KemendikbudSchool[] = Array.isArray(firstData.schools)
+        ? [...firstData.schools]
+        : [];
+      const total = firstData.totalData ?? collected.length;
+      const totalPages = Math.max(1, Math.ceil(total / perPage));
+
+      for (let p = 2; p <= totalPages; p += 3) {
+        const batchPages = [p, p + 1, p + 2].filter((n) => n <= totalPages);
+        setSchoolNotice(
+          `Mengambil ${regionLabel}: halaman ${p}–${
+            batchPages[batchPages.length - 1]
+          } dari ${totalPages} (${collected.length} sekolah)...`
+        );
+        const batchResults = await Promise.all(
+          batchPages.map(async (pageNum) => {
+            const res = await fetch(
+              `/api/kemendikbud/schools?${buildParams(pageNum)}`
+            );
+            const data = (await res.json()) as {
+              ok?: boolean;
+              schools?: KemendikbudSchool[];
+            };
+            return res.ok && data.ok && Array.isArray(data.schools)
+              ? data.schools
+              : [];
+          })
+        );
+        for (const rows of batchResults) {
+          collected.push(...rows);
+        }
+      }
+
+      return collected;
+    };
+
+    try {
+      const regionsToFetch =
+        selectedRegion === "ALL"
+          ? EAST_JAVA_REGIONS
+          : EAST_JAVA_REGIONS.filter((r) => r.code === selectedRegion);
+
+      const dedupedMap = new Map<string, KemendikbudSchool>();
+      for (let i = 0; i < regionsToFetch.length; i++) {
+        const reg = regionsToFetch[i];
+        setSchoolNotice(
+          `Mengambil seluruh sekolah ${reg.label} (${i + 1}/${regionsToFetch.length})...`
+        );
+        const rows = await fetchRegionAllPages(reg.code, reg.label);
+        for (const row of rows) {
+          if (row.npsn && !dedupedMap.has(row.npsn)) {
+            dedupedMap.set(row.npsn, row);
+          }
+        }
+      }
+
+      const allSchools = Array.from(dedupedMap.values());
+      setSchools(allSchools);
+      setPage(1);
+      setSchoolsSource("kemendikbud");
+      setSchoolNotice(
+        `Berhasil mengambil seluruh ${allSchools.length.toLocaleString(
+          "id-ID"
+        )} sekolah Kemendikbud (Non-Kemenag). Siap disimpan semua ke Google Sheets.`
+      );
+    } catch (err) {
+      setSchoolError(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengambil data sekolah Kemendikbud."
+      );
+    } finally {
+      setIsFetchingSchools(false);
+    }
+  }, [selectedRegion, selectedJenjang, schoolSearch]);
 
   const handleSaveSchoolsToSheets = useCallback(async () => {
     if (!isValidAppsScriptUrl(appsScriptUrl)) {
@@ -265,33 +318,59 @@ export function GoogleSheetsPanel({
     setSchoolNotice(null);
 
     try {
-      const response = await fetch("/api/sheets", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-apps-script-url": appsScriptUrl.trim(),
-        },
-        body: JSON.stringify({
-          action: "saveSchools",
-          schools,
-        }),
-      });
-      const data = (await response.json()) as {
-        ok?: boolean;
-        inserted?: number;
-        updated?: number;
-        total?: number;
-        error?: string;
-      };
+      const BATCH_SIZE = 250;
+      const totalBatches = Math.ceil(schools.length / BATCH_SIZE);
+      let totalInserted = 0;
+      let totalUpdated = 0;
+      let latestTotalRows = 0;
 
-      if (!response.ok || !data.ok) {
-        throw new Error(data.error || "Gagal menyimpan sekolah ke Google Sheets.");
+      for (let i = 0; i < totalBatches; i++) {
+        const chunk = schools.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+        const processed = Math.min((i + 1) * BATCH_SIZE, schools.length);
+        setSchoolNotice(
+          `Menyimpan ke Google Sheets: batch ${
+            i + 1
+          }/${totalBatches} (${processed.toLocaleString(
+            "id-ID"
+          )}/${schools.length.toLocaleString("id-ID")} sekolah)...`
+        );
+
+        const response = await fetch("/api/sheets", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-apps-script-url": appsScriptUrl.trim(),
+          },
+          body: JSON.stringify({
+            action: "saveSchools",
+            schools: chunk,
+          }),
+        });
+        const data = (await response.json()) as {
+          ok?: boolean;
+          inserted?: number;
+          updated?: number;
+          total?: number;
+          error?: string;
+        };
+
+        if (!response.ok || !data.ok) {
+          throw new Error(
+            data.error || `Gagal menyimpan batch ${i + 1} ke Google Sheets.`
+          );
+        }
+
+        totalInserted += data.inserted ?? 0;
+        totalUpdated += data.updated ?? 0;
+        latestTotalRows = data.total ?? latestTotalRows;
       }
 
       setSchoolNotice(
-        `Tersimpan ke Google Sheets: ${data.inserted ?? 0} baru, ${
-          data.updated ?? 0
-        } diperbarui (Total baris: ${data.total ?? 0}).`
+        `Semua (${schools.length.toLocaleString(
+          "id-ID"
+        )}) sekolah tersimpan ke Google Sheets: ${totalInserted} baru, ${totalUpdated} diperbarui (Total baris sheet: ${latestTotalRows.toLocaleString(
+          "id-ID"
+        )}).`
       );
     } catch (err) {
       setSchoolError(
@@ -352,7 +431,6 @@ export function GoogleSheetsPanel({
           : loaded;
 
       setSchools(filteredByJenjang);
-      setTotalData(filteredByJenjang.length);
       setPage(1);
       setSchoolsSource("sheets");
       setSchoolNotice(
@@ -684,7 +762,7 @@ export function GoogleSheetsPanel({
                       </option>
                     ))}
                     <option value="ALL">
-                      Semua 8 Wilayah Jatim (Halaman 1)
+                      Semua 8 Wilayah Jatim (Ambil Semua)
                     </option>
                   </select>
                 </div>
@@ -731,7 +809,7 @@ export function GoogleSheetsPanel({
                 <div className="flex flex-wrap items-center gap-2 pt-1 md:col-span-12">
                   <button
                     type="button"
-                    onClick={() => handleFetchKemendikbud(1)}
+                    onClick={handleFetchKemendikbud}
                     disabled={isFetchingSchools}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
                   >
@@ -740,7 +818,7 @@ export function GoogleSheetsPanel({
                     ) : (
                       <CloudDownload className="h-3.5 w-3.5" />
                     )}
-                    Ambil Data Kemendikbud
+                    Ambil Semua Data Kemendikbud
                   </button>
 
                   <button
@@ -799,34 +877,40 @@ export function GoogleSheetsPanel({
                     <span>
                       Menampilkan{" "}
                       <strong className="font-semibold text-zinc-900 tabular-nums">
-                        {schools.length}
+                        {Math.min((page - 1) * 100 + 1, schools.length)}–
+                        {Math.min(page * 100, schools.length)}
+                      </strong>{" "}
+                      dari{" "}
+                      <strong className="font-semibold text-zinc-900 tabular-nums">
+                        {schools.length.toLocaleString("id-ID")}
                       </strong>{" "}
                       sekolah{" "}
                       {schoolsSource === "kemendikbud"
-                        ? `(Total API wilayah: ${totalData.toLocaleString("id-ID")})`
+                        ? "(Kemendikbud Non-Kemenag)"
                         : "(dari Google Sheets)"}
                     </span>
 
-                    {schoolsSource === "kemendikbud" &&
-                    selectedRegion !== "ALL" ? (
+                    {schools.length > 100 ? (
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleFetchKemendikbud(page - 1)}
-                          disabled={page <= 1 || isFetchingSchools}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                          disabled={page <= 1}
                           className="rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
                         >
                           Sebelumnya
                         </button>
                         <span className="px-1.5 font-mono text-xs tabular-nums">
-                          Hal {page}
+                          Hal {page} / {Math.ceil(schools.length / 100)}
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleFetchKemendikbud(page + 1)}
-                          disabled={
-                            isFetchingSchools || page * 100 >= totalData
+                          onClick={() =>
+                            setPage((p) =>
+                              Math.min(Math.ceil(schools.length / 100), p + 1)
+                            )
                           }
+                          disabled={page * 100 >= schools.length}
                           className="rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
                         >
                           Berikutnya
@@ -837,7 +921,7 @@ export function GoogleSheetsPanel({
 
                   {/* Tampilan Kartu Responsif untuk Layar Kecil / Mobile */}
                   <div className="space-y-2 md:hidden">
-                    {schools.map((school) => {
+                    {schools.slice((page - 1) * 100, page * 100).map((school) => {
                       const hasCoords =
                         school.lat !== null && school.lng !== null;
                       const isAdding = addingNpsn === school.npsn;
@@ -934,7 +1018,9 @@ export function GoogleSheetsPanel({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {schools.map((school) => {
+                        {schools
+                          .slice((page - 1) * 100, page * 100)
+                          .map((school) => {
                           const hasCoords =
                             school.lat !== null && school.lng !== null;
                           const isAdding = addingNpsn === school.npsn;
