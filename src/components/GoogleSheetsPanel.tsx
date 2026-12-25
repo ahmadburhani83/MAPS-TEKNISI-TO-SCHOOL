@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -30,6 +30,14 @@ import {
   type KemendikbudSchool,
 } from "@/lib/kemendikbud";
 import { searchAddress } from "@/lib/nominatim";
+import {
+  clearAllSheetsCache,
+  readSchoolsCache,
+  readTechniciansCache,
+  removeTechnicianFromCache,
+  writeSchoolsCache,
+  writeTechniciansCache,
+} from "@/lib/sheets-cache";
 
 export type GoogleSheetsTab = "technicians" | "schools" | "settings";
 
@@ -102,6 +110,39 @@ export function GoogleSheetsPanel({
 
   const hasValidUrl = isValidAppsScriptUrl(appsScriptUrl);
 
+  // Hidrasi otomatis dari cache lokal saat panel dibuka atau wilayah diganti (tanpa memanggil Google Sheets)
+  useEffect(() => {
+    if (!isOpen) return;
+    const cachedTechs = readTechniciansCache();
+    if (cachedTechs && cachedTechs.technicians.length > 0 && technicians.length === 0) {
+      setTechnicians(cachedTechs.technicians);
+      setTechNotice(
+        `Menampilkan ${cachedTechs.technicians.length} teknisi dari cache lokal (klik Muat Daftar Teknisi untuk sinkronisasi Google Sheets).`
+      );
+    }
+  }, [isOpen, technicians.length]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const cachedSchools = readSchoolsCache(selectedRegion);
+    if (cachedSchools && cachedSchools.schools.length > 0) {
+      const filteredByJenjang =
+        selectedJenjang !== "ALL"
+          ? cachedSchools.schools.filter(
+              (s) => s.jenjang.toUpperCase() === selectedJenjang.toUpperCase()
+            )
+          : cachedSchools.schools;
+      setSchools(filteredByJenjang);
+      setPage(1);
+      setSchoolsSource("sheets");
+      setSchoolNotice(
+        `Menampilkan ${filteredByJenjang.length.toLocaleString(
+          "id-ID"
+        )} sekolah dari cache lokal.`
+      );
+    }
+  }, [isOpen, selectedRegion, selectedJenjang]);
+
   const handleLoadTechnicians = useCallback(async () => {
     if (!isValidAppsScriptUrl(appsScriptUrl)) {
       setTechError(
@@ -133,7 +174,10 @@ export function GoogleSheetsPanel({
 
       const list = Array.isArray(data.technicians) ? data.technicians : [];
       setTechnicians(list);
-      setTechNotice(`Berhasil memuat ${list.length} teknisi dari Google Sheets.`);
+      writeTechniciansCache(list);
+      setTechNotice(
+        `Berhasil memuat ${list.length} teknisi dari Google Sheets (disimpan ke cache lokal).`
+      );
     } catch (err) {
       setTechError(
         err instanceof Error ? err.message : "Gagal memuat daftar teknisi."
@@ -176,6 +220,7 @@ export function GoogleSheetsPanel({
         }
 
         setTechnicians((prev) => prev.filter((item) => item.id !== tech.id));
+        removeTechnicianFromCache(tech.id);
         setTechNotice(`Teknisi "${tech.technicianName}" berhasil dihapus.`);
       } catch (err) {
         setTechError(
@@ -348,10 +393,11 @@ export function GoogleSheetsPanel({
       setSchools(allSchools);
       setPage(1);
       setSchoolsSource("kemendikbud");
+      writeSchoolsCache(selectedRegion, allSchools);
       setSchoolNotice(
         `Berhasil mengambil seluruh ${allSchools.length.toLocaleString(
           "id-ID"
-        )} sekolah Kemendikbud (TK, KB, SPS, TPA, SD, SMP, SMA, SMK, SLB, PKBM, SKB — Non-Kemenag).`
+        )} sekolah Kemendikbud (TK, KB, SPS, TPA, SD, SMP, SMA, SMK, SLB, PKBM, SKB — Non-Kemenag) dan disimpan ke cache lokal.`
       );
     } catch (err) {
       setSchoolError(
@@ -428,10 +474,11 @@ export function GoogleSheetsPanel({
         latestTotalRows = data.total ?? latestTotalRows;
       }
 
+      writeSchoolsCache(selectedRegion, schools);
       setSchoolNotice(
         `Semua (${schools.length.toLocaleString(
           "id-ID"
-        )}) sekolah tersimpan ke Google Sheets: ${totalInserted} baru, ${totalUpdated} diperbarui (Total baris sheet: ${latestTotalRows.toLocaleString(
+        )}) sekolah tersimpan ke Google Sheets & cache lokal: ${totalInserted} baru, ${totalUpdated} diperbarui (Total baris sheet: ${latestTotalRows.toLocaleString(
           "id-ID"
         )}).`
       );
@@ -486,6 +533,7 @@ export function GoogleSheetsPanel({
       }
 
       const loaded = Array.isArray(data.schools) ? data.schools : [];
+      writeSchoolsCache(selectedRegion, loaded);
       const filteredByJenjang =
         selectedJenjang !== "ALL"
           ? loaded.filter(
@@ -497,7 +545,9 @@ export function GoogleSheetsPanel({
       setPage(1);
       setSchoolsSource("sheets");
       setSchoolNotice(
-        `Berhasil memuat ${filteredByJenjang.length} sekolah dari sheet Sekolah_Kemendikbud.`
+        `Berhasil memuat ${filteredByJenjang.length.toLocaleString(
+          "id-ID"
+        )} sekolah dari Google Sheets & disimpan ke cache lokal.`
       );
     } catch (err) {
       setSchoolError(
@@ -909,7 +959,22 @@ export function GoogleSheetsPanel({
                     ) : (
                       <RefreshCw className="h-3.5 w-3.5" />
                     )}
-                    Muat dari Google Sheets
+                    Sync dari Google Sheets
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearAllSheetsCache();
+                      setSchools([]);
+                      setTechnicians([]);
+                      setSchoolNotice("Cache lokal berhasil dibersihkan.");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700"
+                    title="Hapus data cache lokal di browser"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Hapus Cache
                   </button>
                 </div>
               </div>

@@ -39,6 +39,11 @@ import {
   DEFAULT_APPS_SCRIPT_URL,
   isValidAppsScriptUrl,
 } from "@/lib/apps-script-template";
+import {
+  readTechniciansCache,
+  upsertTechnicianInCache,
+  writeTechniciansCache,
+} from "@/lib/sheets-cache";
 import { AddressSearchInput } from "@/components/AddressSearchInput";
 import {
   GoogleSheetsPanel,
@@ -157,8 +162,16 @@ export function TechnicianDashboard() {
 
   const fetchTechniciansForDropdown = useCallback(
     async (force = false) => {
+      if (!force) {
+        if (savedTechList.length > 0) return;
+        const cached = readTechniciansCache();
+        if (cached && cached.technicians.length > 0) {
+          setSavedTechList(cached.technicians);
+          return;
+        }
+      }
+
       if (!isValidAppsScriptUrl(appsScriptUrl)) return;
-      if (!force && savedTechList.length > 0) return;
 
       setIsLoadingTechDropdown(true);
       setTechDropdownError(null);
@@ -174,7 +187,9 @@ export function TechnicianDashboard() {
         if (!res.ok || !data.ok) {
           throw new Error(data.error || "Gagal memuat daftar teknisi.");
         }
-        setSavedTechList(Array.isArray(data.technicians) ? data.technicians : []);
+        const list = Array.isArray(data.technicians) ? data.technicians : [];
+        setSavedTechList(list);
+        writeTechniciansCache(list);
       } catch (err) {
         setTechDropdownError(
           err instanceof Error ? err.message : "Gagal memuat daftar teknisi."
@@ -246,6 +261,7 @@ export function TechnicianDashboard() {
 
       const data = (await response.json()) as {
         ok?: boolean;
+        technician?: SavedTechnician;
         error?: string;
       };
 
@@ -253,11 +269,15 @@ export function TechnicianDashboard() {
         throw new Error(data.error || "Gagal menyimpan teknisi ke Google Sheets.");
       }
 
+      if (data.technician) {
+        const updatedList = upsertTechnicianInCache(data.technician);
+        setSavedTechList(updatedList);
+      }
+
       setTechSheetsMessage({
         type: "success",
-        text: `Data "${trimmedName}" tersimpan ke Google Sheets.`,
+        text: `Data "${trimmedName}" tersimpan ke Google Sheets & cache lokal.`,
       });
-      void fetchTechniciansForDropdown(true);
     } catch (err) {
       setTechSheetsMessage({
         type: "error",
@@ -269,7 +289,7 @@ export function TechnicianDashboard() {
     } finally {
       setIsSavingTechToSheets(false);
     }
-  }, [appsScriptUrl, fetchTechniciansForDropdown, openSheetsPanel, state.home.location, state.home.technicianName]);
+  }, [appsScriptUrl, openSheetsPanel, state.home.location, state.home.technicianName]);
 
   const handleUseTechnicianFromSheets = useCallback(
     (tech: SavedTechnician) => {
@@ -631,39 +651,51 @@ export function TechnicianDashboard() {
                         Belum ada teknisi tersimpan di Google Sheets.
                       </div>
                     ) : (
-                      <ul className="divide-y divide-zinc-100">
-                        {savedTechList
-                          .filter((t) => {
-                            const q = state.home.technicianName.trim().toLowerCase();
-                            if (!q) return true;
-                            return (
-                              t.technicianName.toLowerCase().includes(q) ||
-                              t.address.toLowerCase().includes(q)
-                            );
-                          })
-                          .map((tech) => (
-                            <li key={tech.id}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleUseTechnicianFromSheets(tech);
-                                  setIsTechDropdownOpen(false);
-                                }}
-                                className="flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-zinc-50"
-                              >
-                                <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-xs font-semibold text-zinc-900">
-                                    {tech.technicianName}
-                                  </p>
-                                  <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
-                                    {tech.address || "Alamat belum diisi"}
-                                  </p>
-                                </div>
-                              </button>
-                            </li>
-                          ))}
-                      </ul>
+                      <div>
+                        <div className="flex items-center justify-between border-b border-zinc-100 px-2.5 py-1.5 text-[10px] text-zinc-500">
+                          <span>{savedTechList.length} teknisi (Cache Lokal)</span>
+                          <button
+                            type="button"
+                            onClick={() => void fetchTechniciansForDropdown(true)}
+                            className="font-medium text-zinc-700 hover:text-zinc-900"
+                          >
+                            Sync Sheets
+                          </button>
+                        </div>
+                        <ul className="divide-y divide-zinc-100">
+                          {savedTechList
+                            .filter((t) => {
+                              const q = state.home.technicianName.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                t.technicianName.toLowerCase().includes(q) ||
+                                t.address.toLowerCase().includes(q)
+                              );
+                            })
+                            .map((tech) => (
+                              <li key={tech.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    handleUseTechnicianFromSheets(tech);
+                                    setIsTechDropdownOpen(false);
+                                  }}
+                                  className="flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-zinc-50"
+                                >
+                                  <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-semibold text-zinc-900">
+                                      {tech.technicianName}
+                                    </p>
+                                    <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
+                                      {tech.address || "Alamat belum diisi"}
+                                    </p>
+                                  </div>
+                                </button>
+                              </li>
+                            ))}
+                        </ul>
+                      </div>
                     )}
                   </div>
                 ) : null}
