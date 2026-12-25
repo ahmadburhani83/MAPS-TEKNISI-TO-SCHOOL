@@ -8,7 +8,18 @@ export function isValidAppsScriptUrl(url: string): boolean {
 }
 
 export const APPS_SCRIPT_CODE_GS = `const SHEET_TEKNISI = "Teknisi";
-const SHEET_SEKOLAH = "Sekolah_Kemendikbud";
+const SHEET_SEKOLAH_FALLBACK = "Sekolah_Kemendikbud";
+
+const REGION_SHEET_MAP = {
+  "050300": "Kab_Mojokerto",
+  "056400": "Kota_Mojokerto",
+  "050400": "Kab_Jombang",
+  "050700": "Kab_Lamongan",
+  "050100": "Kab_Gresik",
+  "050200": "Kab_Sidoarjo",
+  "056000": "Kota_Surabaya",
+  "050500": "Kab_Bojonegoro",
+};
 
 const TEKNISI_HEADERS = [
   "id",
@@ -56,12 +67,59 @@ function getOrCreateSheet(name, headers) {
   return sheet;
 }
 
+function resolveSchoolSheetName(kodeKabKota, kabupatenKota) {
+  const code = String(kodeKabKota || "").trim();
+  if (code && Object.prototype.hasOwnProperty.call(REGION_SHEET_MAP, code)) {
+    return REGION_SHEET_MAP[code];
+  }
+
+  const label = String(kabupatenKota || "").trim().toLowerCase();
+  if (label.indexOf("kota mojokerto") !== -1) return "Kota_Mojokerto";
+  if (label.indexOf("mojokerto") !== -1) return "Kab_Mojokerto";
+  if (label.indexOf("jombang") !== -1) return "Kab_Jombang";
+  if (label.indexOf("lamongan") !== -1) return "Kab_Lamongan";
+  if (label.indexOf("gresik") !== -1) return "Kab_Gresik";
+  if (label.indexOf("sidoarjo") !== -1) return "Kab_Sidoarjo";
+  if (label.indexOf("surabaya") !== -1) return "Kota_Surabaya";
+  if (label.indexOf("bojonegoro") !== -1) return "Kab_Bojonegoro";
+
+  return SHEET_SEKOLAH_FALLBACK;
+}
+
 function toNumberOrNull(value) {
   if (value === "" || value === null || value === undefined) {
     return null;
   }
   const num = Number(value);
   return isNaN(num) ? null : num;
+}
+
+function readSchoolsFromSheet(sheet) {
+  if (!sheet || sheet.getLastRow() <= 1) return [];
+  const lastRow = sheet.getLastRow();
+  const values = sheet
+    .getRange(2, 1, lastRow - 1, SEKOLAH_HEADERS.length)
+    .getValues();
+
+  return values
+    .filter(function (row) {
+      return String(row[0] || "").trim() !== "";
+    })
+    .map(function (row) {
+      return {
+        npsn: String(row[0] || "").trim(),
+        namaSekolah: String(row[1] || ""),
+        jenjang: String(row[2] || ""),
+        status: String(row[3] || ""),
+        alamat: String(row[4] || ""),
+        kecamatan: String(row[5] || ""),
+        kabupatenKota: String(row[6] || ""),
+        kodeKabKota: String(row[7] || "").trim(),
+        lat: toNumberOrNull(row[8]),
+        lng: toNumberOrNull(row[9]),
+        updatedAt: String(row[10] || ""),
+      };
+    });
 }
 
 function doGet(e) {
@@ -98,64 +156,62 @@ function doGet(e) {
     }
 
     if (action === "listSchools") {
-      const sheet = getOrCreateSheet(SHEET_SEKOLAH, SEKOLAH_HEADERS);
-      const lastRow = sheet.getLastRow();
-      if (lastRow <= 1) {
-        return jsonResponse({ ok: true, schools: [] });
-      }
-
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
       const kabupatenFilter = String(params.kabupaten || "").trim().toLowerCase();
       const queryFilter = String(params.q || "").trim().toLowerCase();
 
-      const values = sheet
-        .getRange(2, 1, lastRow - 1, SEKOLAH_HEADERS.length)
-        .getValues();
+      const targetSheetNames = [];
+      if (kabupatenFilter && Object.prototype.hasOwnProperty.call(REGION_SHEET_MAP, kabupatenFilter)) {
+        targetSheetNames.push(REGION_SHEET_MAP[kabupatenFilter]);
+        targetSheetNames.push(SHEET_SEKOLAH_FALLBACK);
+      } else {
+        for (const code in REGION_SHEET_MAP) {
+          if (Object.prototype.hasOwnProperty.call(REGION_SHEET_MAP, code)) {
+            targetSheetNames.push(REGION_SHEET_MAP[code]);
+          }
+        }
+        targetSheetNames.push(SHEET_SEKOLAH_FALLBACK);
+      }
 
-      const schools = values
-        .filter(function (row) {
-          return String(row[0] || "").trim() !== "";
-        })
-        .map(function (row) {
-          return {
-            npsn: String(row[0] || "").trim(),
-            namaSekolah: String(row[1] || ""),
-            jenjang: String(row[2] || ""),
-            status: String(row[3] || ""),
-            alamat: String(row[4] || ""),
-            kecamatan: String(row[5] || ""),
-            kabupatenKota: String(row[6] || ""),
-            kodeKabKota: String(row[7] || "").trim(),
-            lat: toNumberOrNull(row[8]),
-            lng: toNumberOrNull(row[9]),
-            updatedAt: String(row[10] || ""),
-          };
-        })
-        .filter(function (school) {
-          if (kabupatenFilter) {
-            const matchesKode = school.kodeKabKota.toLowerCase() === kabupatenFilter;
-            const matchesName =
-              school.kabupatenKota.toLowerCase().indexOf(kabupatenFilter) !== -1;
-            if (!matchesKode && !matchesName) {
-              return false;
-            }
+      const allSchools = [];
+      const seenNpsn = {};
+      for (let i = 0; i < targetSheetNames.length; i++) {
+        const sheet = ss.getSheetByName(targetSheetNames[i]);
+        const rows = readSchoolsFromSheet(sheet);
+        for (let j = 0; j < rows.length; j++) {
+          const s = rows[j];
+          if (!s.npsn || seenNpsn[s.npsn]) continue;
+          seenNpsn[s.npsn] = true;
+          allSchools.push(s);
+        }
+      }
+
+      const schools = allSchools.filter(function (school) {
+        if (kabupatenFilter) {
+          const matchesKode = school.kodeKabKota.toLowerCase() === kabupatenFilter;
+          const matchesName =
+            school.kabupatenKota.toLowerCase().indexOf(kabupatenFilter) !== -1;
+          if (!matchesKode && !matchesName) {
+            return false;
           }
-          if (queryFilter) {
-            const haystack = [
-              school.npsn,
-              school.namaSekolah,
-              school.jenjang,
-              school.alamat,
-              school.kecamatan,
-              school.kabupatenKota,
-            ]
-              .join(" ")
-              .toLowerCase();
-            if (haystack.indexOf(queryFilter) === -1) {
-              return false;
-            }
+        }
+        if (queryFilter) {
+          const haystack = [
+            school.npsn,
+            school.namaSekolah,
+            school.jenjang,
+            school.alamat,
+            school.kecamatan,
+            school.kabupatenKota,
+          ]
+            .join(" ")
+            .toLowerCase();
+          if (haystack.indexOf(queryFilter) === -1) {
+            return false;
           }
-          return true;
-        });
+        }
+        return true;
+      });
 
       return jsonResponse({ ok: true, schools: schools });
     }
@@ -170,6 +226,82 @@ function doGet(e) {
       error: err && err.message ? err.message : String(err),
     });
   }
+}
+
+function upsertSchoolsToSheet(sheet, incoming, now) {
+  const lastRow = sheet.getLastRow();
+  const existingMap = {};
+  let existingRows = [];
+
+  if (lastRow > 1) {
+    existingRows = sheet
+      .getRange(2, 1, lastRow - 1, SEKOLAH_HEADERS.length)
+      .getValues();
+    for (let i = 0; i < existingRows.length; i++) {
+      const npsnKey = String(existingRows[i][0] || "").trim();
+      if (npsnKey) {
+        existingMap[npsnKey] = i;
+      }
+    }
+  }
+
+  let inserted = 0;
+  let updated = 0;
+  const seenIncoming = {};
+  const rowsToAppend = [];
+
+  for (let i = 0; i < incoming.length; i++) {
+    const item = incoming[i] || {};
+    const npsn = String(item.npsn || "").trim();
+    if (!npsn || seenIncoming[npsn]) {
+      continue;
+    }
+    seenIncoming[npsn] = true;
+
+    const lat = toNumberOrNull(item.lat);
+    const lng = toNumberOrNull(item.lng);
+    const rowData = [
+      npsn,
+      String(item.namaSekolah || "").trim(),
+      String(item.jenjang || "").trim(),
+      String(item.status || "").trim(),
+      String(item.alamat || "").trim(),
+      String(item.kecamatan || "").trim(),
+      String(item.kabupatenKota || "").trim(),
+      String(item.kodeKabKota || "").trim(),
+      lat !== null ? lat : "",
+      lng !== null ? lng : "",
+      now,
+    ];
+
+    if (Object.prototype.hasOwnProperty.call(existingMap, npsn)) {
+      const idx = existingMap[npsn];
+      existingRows[idx] = rowData;
+      updated++;
+    } else {
+      rowsToAppend.push(rowData);
+      inserted++;
+    }
+  }
+
+  if (updated > 0 && existingRows.length > 0) {
+    sheet
+      .getRange(2, 1, existingRows.length, SEKOLAH_HEADERS.length)
+      .setValues(existingRows);
+  }
+
+  if (rowsToAppend.length > 0) {
+    const startRow = sheet.getLastRow() + 1;
+    sheet
+      .getRange(startRow, 1, rowsToAppend.length, SEKOLAH_HEADERS.length)
+      .setValues(rowsToAppend);
+  }
+
+  return {
+    inserted: inserted,
+    updated: updated,
+    total: Math.max(0, sheet.getLastRow() - 1),
+  };
 }
 
 function doPost(e) {
@@ -287,81 +419,37 @@ function doPost(e) {
         });
       }
 
-      const sheet = getOrCreateSheet(SHEET_SEKOLAH, SEKOLAH_HEADERS);
-      const lastRow = sheet.getLastRow();
-
-      const existingMap = {};
-      let existingRows = [];
-      if (lastRow > 1) {
-        existingRows = sheet
-          .getRange(2, 1, lastRow - 1, SEKOLAH_HEADERS.length)
-          .getValues();
-        for (let i = 0; i < existingRows.length; i++) {
-          const npsnKey = String(existingRows[i][0] || "").trim();
-          if (npsnKey) {
-            existingMap[npsnKey] = i;
-          }
-        }
-      }
-
-      let inserted = 0;
-      let updated = 0;
-      const seenIncoming = {};
-      const rowsToAppend = [];
-
+      const grouped = {};
       for (let i = 0; i < incoming.length; i++) {
         const item = incoming[i] || {};
-        const npsn = String(item.npsn || "").trim();
-        if (!npsn || seenIncoming[npsn]) {
-          continue;
+        const sheetName = resolveSchoolSheetName(
+          item.kodeKabKota,
+          item.kabupatenKota
+        );
+        if (!grouped[sheetName]) {
+          grouped[sheetName] = [];
         }
-        seenIncoming[npsn] = true;
-
-        const lat = toNumberOrNull(item.lat);
-        const lng = toNumberOrNull(item.lng);
-        const rowData = [
-          npsn,
-          String(item.namaSekolah || "").trim(),
-          String(item.jenjang || "").trim(),
-          String(item.status || "").trim(),
-          String(item.alamat || "").trim(),
-          String(item.kecamatan || "").trim(),
-          String(item.kabupatenKota || "").trim(),
-          String(item.kodeKabKota || "").trim(),
-          lat !== null ? lat : "",
-          lng !== null ? lng : "",
-          now,
-        ];
-
-        if (Object.prototype.hasOwnProperty.call(existingMap, npsn)) {
-          const idx = existingMap[npsn];
-          existingRows[idx] = rowData;
-          updated++;
-        } else {
-          rowsToAppend.push(rowData);
-          inserted++;
-        }
+        grouped[sheetName].push(item);
       }
 
-      if (updated > 0 && existingRows.length > 0) {
-        sheet
-          .getRange(2, 1, existingRows.length, SEKOLAH_HEADERS.length)
-          .setValues(existingRows);
+      let totalInserted = 0;
+      let totalUpdated = 0;
+      let latestSheetTotal = 0;
+
+      for (const sheetName in grouped) {
+        if (!Object.prototype.hasOwnProperty.call(grouped, sheetName)) continue;
+        const sheet = getOrCreateSheet(sheetName, SEKOLAH_HEADERS);
+        const res = upsertSchoolsToSheet(sheet, grouped[sheetName], now);
+        totalInserted += res.inserted;
+        totalUpdated += res.updated;
+        latestSheetTotal = res.total;
       }
 
-      if (rowsToAppend.length > 0) {
-        const startRow = sheet.getLastRow() + 1;
-        sheet
-          .getRange(startRow, 1, rowsToAppend.length, SEKOLAH_HEADERS.length)
-          .setValues(rowsToAppend);
-      }
-
-      const totalRows = Math.max(0, sheet.getLastRow() - 1);
       return jsonResponse({
         ok: true,
-        inserted: inserted,
-        updated: updated,
-        total: totalRows,
+        inserted: totalInserted,
+        updated: totalUpdated,
+        total: latestSheetTotal,
       });
     }
 
@@ -377,4 +465,5 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
-}`;
+}
+`;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -23,6 +23,7 @@ import {
   School,
   Sparkles,
   Trash2,
+  Users,
 } from "lucide-react";
 import type { GeoPoint, MapPickMode, RouteMetrics } from "@/types/maps";
 import { usePersistedRouteState } from "@/hooks/usePersistedRouteState";
@@ -135,6 +136,56 @@ export function TechnicianDashboard() {
     text: string;
   } | null>(null);
 
+  const [savedTechList, setSavedTechList] = useState<SavedTechnician[]>([]);
+  const [isTechDropdownOpen, setIsTechDropdownOpen] = useState(false);
+  const [isLoadingTechDropdown, setIsLoadingTechDropdown] = useState(false);
+  const [techDropdownError, setTechDropdownError] = useState<string | null>(null);
+  const techInputContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        techInputContainerRef.current &&
+        !techInputContainerRef.current.contains(event.target as Node)
+      ) {
+        setIsTechDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const fetchTechniciansForDropdown = useCallback(
+    async (force = false) => {
+      if (!isValidAppsScriptUrl(appsScriptUrl)) return;
+      if (!force && savedTechList.length > 0) return;
+
+      setIsLoadingTechDropdown(true);
+      setTechDropdownError(null);
+      try {
+        const res = await fetch("/api/sheets?action=listTechnicians", {
+          headers: { "x-apps-script-url": appsScriptUrl.trim() },
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          technicians?: SavedTechnician[];
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "Gagal memuat daftar teknisi.");
+        }
+        setSavedTechList(Array.isArray(data.technicians) ? data.technicians : []);
+      } catch (err) {
+        setTechDropdownError(
+          err instanceof Error ? err.message : "Gagal memuat daftar teknisi."
+        );
+      } finally {
+        setIsLoadingTechDropdown(false);
+      }
+    },
+    [appsScriptUrl, savedTechList.length]
+  );
+
   const handleAppsScriptUrlChange = useCallback((nextUrl: string) => {
     if (typeof window !== "undefined") {
       try {
@@ -206,6 +257,7 @@ export function TechnicianDashboard() {
         type: "success",
         text: `Data "${trimmedName}" tersimpan ke Google Sheets.`,
       });
+      void fetchTechniciansForDropdown(true);
     } catch (err) {
       setTechSheetsMessage({
         type: "error",
@@ -217,7 +269,7 @@ export function TechnicianDashboard() {
     } finally {
       setIsSavingTechToSheets(false);
     }
-  }, [appsScriptUrl, openSheetsPanel, state.home.location, state.home.technicianName]);
+  }, [appsScriptUrl, fetchTechniciansForDropdown, openSheetsPanel, state.home.location, state.home.technicianName]);
 
   const handleUseTechnicianFromSheets = useCallback(
     (tech: SavedTechnician) => {
@@ -521,22 +573,101 @@ export function TechnicianDashboard() {
             </div>
 
             <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-3.5">
-              <div>
-                <label
-                  htmlFor="technician-name"
-                  className="mb-1.5 block text-xs font-medium text-zinc-700"
-                >
-                  Nama Teknisi
-                </label>
+              <div ref={techInputContainerRef} className="relative">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="technician-name"
+                    className="block text-xs font-medium text-zinc-700"
+                  >
+                    Nama Teknisi
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsTechDropdownOpen((prev) => !prev);
+                      void fetchTechniciansForDropdown(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 hover:text-zinc-900"
+                  >
+                    <Users className="h-3 w-3" />
+                    List Teknisi
+                  </button>
+                </div>
                 <input
                   id="technician-name"
                   type="text"
                   value={state.home.technicianName}
-                  onChange={(e) => updateTechnicianName(e.target.value)}
-                  placeholder="Contoh: Budi Santoso"
+                  onFocus={() => {
+                    setIsTechDropdownOpen(true);
+                    void fetchTechniciansForDropdown(false);
+                  }}
+                  onClick={() => {
+                    setIsTechDropdownOpen(true);
+                    void fetchTechniciansForDropdown(false);
+                  }}
+                  onChange={(e) => {
+                    updateTechnicianName(e.target.value);
+                    setIsTechDropdownOpen(true);
+                  }}
+                  placeholder="Contoh: Budi Santoso (atau klik untuk pilih)"
                   maxLength={100}
+                  autoComplete="off"
                   className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors hover:border-zinc-300 focus:border-zinc-900 focus:outline-none"
                 />
+
+                {isTechDropdownOpen ? (
+                  <div className="absolute z-30 mt-1.5 max-h-56 w-full overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg">
+                    {isLoadingTechDropdown ? (
+                      <div className="flex items-center gap-2 px-3 py-2.5 text-xs text-zinc-500">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Memuat daftar teknisi dari Google Sheets...
+                      </div>
+                    ) : techDropdownError ? (
+                      <div className="px-3 py-2.5 text-xs text-rose-600">
+                        {techDropdownError}
+                      </div>
+                    ) : savedTechList.length === 0 ? (
+                      <div className="px-3 py-2.5 text-xs text-zinc-500">
+                        Belum ada teknisi tersimpan di Google Sheets.
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-zinc-100">
+                        {savedTechList
+                          .filter((t) => {
+                            const q = state.home.technicianName.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              t.technicianName.toLowerCase().includes(q) ||
+                              t.address.toLowerCase().includes(q)
+                            );
+                          })
+                          .map((tech) => (
+                            <li key={tech.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleUseTechnicianFromSheets(tech);
+                                  setIsTechDropdownOpen(false);
+                                }}
+                                className="flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-zinc-50"
+                              >
+                                <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-semibold text-zinc-900">
+                                    {tech.technicianName}
+                                  </p>
+                                  <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
+                                    {tech.address || "Alamat belum diisi"}
+                                  </p>
+                                </div>
+                              </button>
+                            </li>
+                          ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
+
                 {state.home.technicianName.trim().length > 0 &&
                 state.home.technicianName.trim().length < 2 ? (
                   <p className="mt-1 text-[11px] text-amber-600">
