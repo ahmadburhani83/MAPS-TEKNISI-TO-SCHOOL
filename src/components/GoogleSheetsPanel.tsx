@@ -191,74 +191,84 @@ export function GoogleSheetsPanel({
   const handleFetchKemendikbud = useCallback(async () => {
     setIsFetchingSchools(true);
     setSchoolError(null);
-    setSchoolNotice("Memulai pengambilan seluruh data sekolah Kemendikbud...");
+    setSchoolNotice("Memulai pengambilan seluruh data sekolah Kemendikbud (PAUD, TK, KB, SD, SMP, SMA, SMK, SLB, PKBM)...");
 
-    const fetchRegionAllPages = async (
-      regionCode: string,
-      regionLabel: string
-    ): Promise<KemendikbudSchool[]> => {
-      const perPage = 200;
-      const buildParams = (p: number) => {
-        const params = new URLSearchParams({
-          kodeKabKota: regionCode,
-          page: String(p),
-          perPage: String(perPage),
-        });
-        if (selectedJenjang !== "ALL") {
-          params.set("jenjang", selectedJenjang);
-        }
-        if (schoolSearch.trim()) {
-          params.set("q", schoolSearch.trim());
-        }
-        return params.toString();
-      };
-
-      const firstRes = await fetch(`/api/kemendikbud/schools?${buildParams(1)}`);
-      const firstData = (await firstRes.json()) as {
-        ok?: boolean;
-        schools?: KemendikbudSchool[];
-        totalData?: number;
-        error?: string;
-      };
-      if (!firstRes.ok || !firstData.ok) {
-        throw new Error(
-          firstData.error || `Gagal mengambil data ${regionLabel}.`
-        );
+    const getCategoriesForJenjang = (
+      jenjang: string
+    ): Array<{ id: "paud" | "dikdas" | "dikmen" | "dikmas"; label: string }> => {
+      const upper = jenjang.toUpperCase();
+      if (["TK", "KB", "SPS", "TPA"].includes(upper)) {
+        return [{ id: "paud", label: "PAUD (TK/KB/SPS/TPA)" }];
       }
-
-      const collected: KemendikbudSchool[] = Array.isArray(firstData.schools)
-        ? [...firstData.schools]
-        : [];
-      const total = firstData.totalData ?? collected.length;
-      const totalPages = Math.max(1, Math.ceil(total / perPage));
-
-      for (let p = 2; p <= totalPages; p += 3) {
-        const batchPages = [p, p + 1, p + 2].filter((n) => n <= totalPages);
-        setSchoolNotice(
-          `Mengambil ${regionLabel}: halaman ${p}–${
-            batchPages[batchPages.length - 1]
-          } dari ${totalPages} (${collected.length} sekolah)...`
-        );
-        const batchResults = await Promise.all(
-          batchPages.map(async (pageNum) => {
-            const res = await fetch(
-              `/api/kemendikbud/schools?${buildParams(pageNum)}`
-            );
-            const data = (await res.json()) as {
-              ok?: boolean;
-              schools?: KemendikbudSchool[];
-            };
-            return res.ok && data.ok && Array.isArray(data.schools)
-              ? data.schools
-              : [];
-          })
-        );
-        for (const rows of batchResults) {
-          collected.push(...rows);
-        }
+      if (["SD", "SMP"].includes(upper)) {
+        return [{ id: "dikdas", label: "DIKDAS (SD/SMP)" }];
       }
+      if (["SMA", "SMK", "SLB"].includes(upper)) {
+        return [{ id: "dikmen", label: "DIKMEN (SMA/SMK/SLB)" }];
+      }
+      if (["PKBM", "SKB"].includes(upper)) {
+        return [{ id: "dikmas", label: "DIKMAS (PKBM/SKB)" }];
+      }
+      return [
+        { id: "paud", label: "PAUD (TK/KB/SPS/TPA)" },
+        { id: "dikdas", label: "DIKDAS (SD/SMP)" },
+        { id: "dikmen", label: "DIKMEN (SMA/SMK/SLB)" },
+        { id: "dikmas", label: "DIKMAS (PKBM/SKB)" },
+      ];
+    };
 
-      return collected;
+    const fetchCoordMapForRegion = async (
+      regionCode: string
+    ): Promise<Map<string, { lat: number; lng: number }>> => {
+      const coordMap = new Map<string, { lat: number; lng: number }>();
+      try {
+        const perPage = 200;
+        const firstRes = await fetch(
+          `/api/kemendikbud/schools?kodeKabKota=${encodeURIComponent(
+            regionCode
+          )}&page=1&perPage=${perPage}`
+        );
+        const firstData = (await firstRes.json()) as {
+          ok?: boolean;
+          schools?: KemendikbudSchool[];
+          totalData?: number;
+        };
+        if (!firstRes.ok || !firstData.ok) return coordMap;
+
+        const addCoords = (rows: KemendikbudSchool[] | undefined) => {
+          if (!Array.isArray(rows)) return;
+          for (const row of rows) {
+            if (row.npsn && row.lat !== null && row.lng !== null) {
+              coordMap.set(row.npsn, { lat: row.lat, lng: row.lng });
+            }
+          }
+        };
+
+        addCoords(firstData.schools);
+        const total = firstData.totalData ?? 0;
+        const totalPages = Math.max(1, Math.ceil(total / perPage));
+        for (let p = 2; p <= totalPages; p += 3) {
+          const batchPages = [p, p + 1, p + 2].filter((n) => n <= totalPages);
+          const batchRes = await Promise.all(
+            batchPages.map(async (pageNum) => {
+              const r = await fetch(
+                `/api/kemendikbud/schools?kodeKabKota=${encodeURIComponent(
+                  regionCode
+                )}&page=${pageNum}&perPage=${perPage}`
+              );
+              const d = (await r.json()) as {
+                ok?: boolean;
+                schools?: KemendikbudSchool[];
+              };
+              return r.ok && d.ok ? d.schools : undefined;
+            })
+          );
+          for (const rows of batchRes) addCoords(rows);
+        }
+      } catch {
+        // Pengayaan koordinat bersifat opsional
+      }
+      return coordMap;
     };
 
     try {
@@ -267,16 +277,69 @@ export function GoogleSheetsPanel({
           ? EAST_JAVA_REGIONS
           : EAST_JAVA_REGIONS.filter((r) => r.code === selectedRegion);
 
+      const categories = getCategoriesForJenjang(selectedJenjang);
       const dedupedMap = new Map<string, KemendikbudSchool>();
+
       for (let i = 0; i < regionsToFetch.length; i++) {
         const reg = regionsToFetch[i];
-        setSchoolNotice(
-          `Mengambil seluruh sekolah ${reg.label} (${i + 1}/${regionsToFetch.length})...`
+        const needsCoords = categories.some(
+          (c) => c.id === "dikdas" || c.id === "dikmen"
         );
-        const rows = await fetchRegionAllPages(reg.code, reg.label);
-        for (const row of rows) {
-          if (row.npsn && !dedupedMap.has(row.npsn)) {
-            dedupedMap.set(row.npsn, row);
+        const coordPromise = needsCoords
+          ? fetchCoordMapForRegion(reg.code)
+          : Promise.resolve(new Map<string, { lat: number; lng: number }>());
+
+        for (const cat of categories) {
+          setSchoolNotice(
+            `Mengambil ${reg.label} (${i + 1}/${regionsToFetch.length}) — ${cat.label} (${dedupedMap.size.toLocaleString(
+              "id-ID"
+            )} sekolah)...`
+          );
+
+          const params = new URLSearchParams({
+            kodeKabKota: reg.code,
+            category: cat.id,
+          });
+          if (selectedJenjang !== "ALL") {
+            params.set("jenjang", selectedJenjang);
+          }
+          if (schoolSearch.trim()) {
+            params.set("q", schoolSearch.trim());
+          }
+
+          const res = await fetch(`/api/kemendikbud/schools?${params.toString()}`);
+          const data = (await res.json()) as {
+            ok?: boolean;
+            schools?: KemendikbudSchool[];
+            error?: string;
+          };
+          if (!res.ok || !data.ok) {
+            throw new Error(
+              data.error || `Gagal mengambil ${cat.label} untuk ${reg.label}.`
+            );
+          }
+
+          const rows = Array.isArray(data.schools) ? data.schools : [];
+          for (const row of rows) {
+            if (row.npsn && !dedupedMap.has(row.npsn)) {
+              dedupedMap.set(row.npsn, row);
+            }
+          }
+        }
+
+        const coordMap = await coordPromise;
+        if (coordMap.size > 0) {
+          for (const [npsn, school] of dedupedMap.entries()) {
+            if (school.lat === null || school.lng === null) {
+              const foundCoord = coordMap.get(npsn);
+              if (foundCoord) {
+                dedupedMap.set(npsn, {
+                  ...school,
+                  lat: foundCoord.lat,
+                  lng: foundCoord.lng,
+                });
+              }
+            }
           }
         }
       }
@@ -288,7 +351,7 @@ export function GoogleSheetsPanel({
       setSchoolNotice(
         `Berhasil mengambil seluruh ${allSchools.length.toLocaleString(
           "id-ID"
-        )} sekolah Kemendikbud (Non-Kemenag). Siap disimpan semua ke Google Sheets.`
+        )} sekolah Kemendikbud (TK, KB, SPS, TPA, SD, SMP, SMA, SMK, SLB, PKBM, SKB — Non-Kemenag).`
       );
     } catch (err) {
       setSchoolError(

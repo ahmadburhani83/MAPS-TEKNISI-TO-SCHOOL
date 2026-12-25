@@ -16,12 +16,20 @@ export const ALLOWED_REGION_CODES = new Set<string>(
 );
 
 export const KEMENDIKBUD_JENJANG_OPTIONS = [
+  "TK",
+  "KB",
+  "SPS",
+  "TPA",
   "SD",
   "SMP",
   "SMA",
   "SMK",
   "SLB",
+  "PKBM",
+  "SKB",
 ] as const;
+
+export type ReferensiCategory = "paud" | "dikdas" | "dikmen" | "dikmas";
 
 export interface KemendikbudSchool {
   npsn: string;
@@ -90,6 +98,8 @@ const KEMENAG_NAME_PREFIXES = [
   "MI ",
   "MTS ",
   "MA ",
+  "RA ",
+  "RA.",
   "MADRASAH ",
 ];
 
@@ -219,4 +229,173 @@ export async function fetchKemendikbudSchools({
     perPage:
       typeof payload.per_page === "number" ? payload.per_page : safePerPage,
   };
+}
+
+const BASE_REFERENSI = "https://referensi.data.kemendikdasmen.go.id";
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replaceAll("&amp;", "&")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#039;", "'")
+    .replaceAll("&#39;", "'")
+    .replaceAll("&nbsp;", " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stripTags(html: string): string {
+  return decodeHtmlEntities(html.replace(/<[^>]*>/g, " "));
+}
+
+function parseReferensiRows(
+  html: string,
+  kecamatan: string,
+  kabupatenKota: string,
+  kodeKabKota: string
+): KemendikbudSchool[] {
+  const tbodyMatch = html.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/i);
+  if (!tbodyMatch) return [];
+
+  const rows: KemendikbudSchool[] = [];
+  const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+  let trMatch: RegExpExecArray | null;
+
+  while ((trMatch = trRegex.exec(tbodyMatch[1])) !== null) {
+    const cells: string[] = [];
+    const tdRegex = /<td[^>]*>([\s\S]*?)<\/td>/gi;
+    let tdMatch: RegExpExecArray | null;
+    while ((tdMatch = tdRegex.exec(trMatch[1])) !== null) {
+      cells.push(stripTags(tdMatch[1]));
+    }
+
+    if (cells.length < 7) continue;
+    const npsn = cells[1].trim();
+    if (!/^\d{8}$/.test(npsn)) continue;
+
+    const namaSekolah = cells[2].trim();
+    const bentuk = cells[3].trim();
+    const statusRaw = cells[4].trim().toUpperCase();
+    const status =
+      statusRaw === "NEGERI" ? "N" : statusRaw === "SWASTA" ? "S" : statusRaw;
+    const alamatJalan = cells[5].trim();
+    const desa = cells[6].trim();
+    const alamat = [alamatJalan, desa].filter(Boolean).join(", ");
+
+    if (!namaSekolah || !isKemendikbudNonKemenag(bentuk, namaSekolah)) {
+      continue;
+    }
+
+    rows.push({
+      npsn,
+      namaSekolah,
+      jenjang: bentuk,
+      status,
+      alamat,
+      kecamatan,
+      kabupatenKota,
+      kodeKabKota,
+      lat: null,
+      lng: null,
+    });
+  }
+
+  return rows;
+}
+
+export async function fetchReferensiKemendikdasmen({
+  kodeKabKota,
+  category,
+  jenjang,
+  search,
+  signal,
+}: {
+  kodeKabKota: string;
+  category: ReferensiCategory;
+  jenjang?: string;
+  search?: string;
+  signal?: AbortSignal;
+}): Promise<KemendikbudSchool[]> {
+  const regionMeta = EAST_JAVA_REGIONS.find((r) => r.code === kodeKabKota);
+  const kabupatenKota = regionMeta?.label ?? kodeKabKota;
+  const prefix4 = kodeKabKota.slice(0, 4);
+
+  const indexUrl = `${BASE_REFERENSI}/satpen/${category}/${kodeKabKota}/2`;
+  const indexRes = await fetch(indexUrl, {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    signal,
+    next: { revalidate: 3600 },
+  });
+  if (!indexRes.ok) {
+    throw new Error(
+      `Referensi Kemendikdasmen (${category}) merespons status ${indexRes.status}`
+    );
+  }
+  const indexHtml = await indexRes.text();
+
+  const kecRegex = new RegExp(
+    `href=["']([^"']*${prefix4}\\d{2}[^"']*/3[^"']*)["'][^>]*>([^<]+)<`,
+    "gi"
+  );
+  const kecTasks: Array<{ url: string; kecamatan: string }> = [];
+  const seenUrls = new Set<string>();
+  let m: RegExpExecArray | null;
+  while ((m = kecRegex.exec(indexHtml)) !== null) {
+    const href = decodeHtmlEntities(m[1]);
+    const fullUrl = href.startsWith("http")
+      ? href
+      : `${BASE_REFERENSI}${href.startsWith("/") ? "" : "/"}${href}`;
+    if (seenUrls.has(fullUrl)) continue;
+    seenUrls.add(fullUrl);
+    kecTasks.push({ url: fullUrl, kecamatan: decodeHtmlEntities(m[2]) });
+  }
+
+  const normalizedJenjang = jenjang?.trim().toUpperCase() || "";
+  const normalizedSearch = search?.trim().toLowerCase() || "";
+  const deduped = new Map<string, KemendikbudSchool>();
+
+  for (let i = 0; i < kecTasks.length; i += 8) {
+    const batch = kecTasks.slice(i, i + 8);
+    const settled = await Promise.allSettled(
+      batch.map(async (task) => {
+        const res = await fetch(task.url, {
+          headers: { "User-Agent": "Mozilla/5.0" },
+          signal,
+          next: { revalidate: 3600 },
+        });
+        if (!res.ok) return [];
+        const html = await res.text();
+        return parseReferensiRows(
+          html,
+          task.kecamatan,
+          kabupatenKota,
+          kodeKabKota
+        );
+      })
+    );
+
+    for (const res of settled) {
+      if (res.status !== "fulfilled") continue;
+      for (const row of res.value) {
+        if (
+          normalizedJenjang &&
+          normalizedJenjang !== "ALL" &&
+          row.jenjang.toUpperCase() !== normalizedJenjang
+        ) {
+          continue;
+        }
+        if (normalizedSearch) {
+          const hay = `${row.npsn} ${row.namaSekolah} ${row.jenjang} ${row.alamat} ${row.kecamatan} ${row.kabupatenKota}`.toLowerCase();
+          if (!hay.includes(normalizedSearch)) continue;
+        }
+        if (!deduped.has(row.npsn)) {
+          deduped.set(row.npsn, row);
+        }
+      }
+    }
+  }
+
+  return Array.from(deduped.values());
 }
