@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -78,11 +78,18 @@ export function GoogleSheetsPanel({
   const [activeTab, setActiveTab] = useState<GoogleSheetsTab>(initialTab);
 
   // Tab 1: Teknisi
-  const [technicians, setTechnicians] = useState<SavedTechnician[]>([]);
+  const [technicians, setTechnicians] = useState<SavedTechnician[]>(
+    () => readTechniciansCache()?.technicians ?? []
+  );
   const [isLoadingTechs, setIsLoadingTechs] = useState(false);
   const [deletingTechId, setDeletingTechId] = useState<string | null>(null);
   const [techError, setTechError] = useState<string | null>(null);
-  const [techNotice, setTechNotice] = useState<string | null>(null);
+  const [techNotice, setTechNotice] = useState<string | null>(() => {
+    const cached = readTechniciansCache();
+    return cached && cached.technicians.length > 0
+      ? `Menampilkan ${cached.technicians.length} teknisi dari cache lokal (klik Muat Daftar Teknisi untuk sinkronisasi Google Sheets).`
+      : null;
+  });
 
   // Tab 2: Database Sekolah Kemendikbud
   const [selectedRegion, setSelectedRegion] = useState<string>(
@@ -91,15 +98,28 @@ export function GoogleSheetsPanel({
   const [selectedJenjang, setSelectedJenjang] = useState<string>("ALL");
   const [schoolSearch, setSchoolSearch] = useState<string>("");
   const [page, setPage] = useState<number>(1);
-  const [schools, setSchools] = useState<KemendikbudSchool[]>([]);
+  const [schools, setSchools] = useState<KemendikbudSchool[]>(
+    () => readSchoolsCache(EAST_JAVA_REGIONS[0].code)?.schools ?? []
+  );
   const [schoolsSource, setSchoolsSource] = useState<
     "kemendikbud" | "sheets" | null
-  >(null);
+  >(() =>
+    (readSchoolsCache(EAST_JAVA_REGIONS[0].code)?.schools.length ?? 0) > 0
+      ? "sheets"
+      : null
+  );
   const [isFetchingSchools, setIsFetchingSchools] = useState(false);
   const [isSavingSchools, setIsSavingSchools] = useState(false);
   const [isLoadingSheetSchools, setIsLoadingSheetSchools] = useState(false);
   const [schoolError, setSchoolError] = useState<string | null>(null);
-  const [schoolNotice, setSchoolNotice] = useState<string | null>(null);
+  const [schoolNotice, setSchoolNotice] = useState<string | null>(() => {
+    const cached = readSchoolsCache(EAST_JAVA_REGIONS[0].code);
+    return cached && cached.schools.length > 0
+      ? `Menampilkan ${cached.schools.length.toLocaleString(
+          "id-ID"
+        )} sekolah dari cache lokal.`
+      : null;
+  });
   const [addingNpsn, setAddingNpsn] = useState<string | null>(null);
   const [addedNpsnSet, setAddedNpsnSet] = useState<Record<string, boolean>>({});
 
@@ -110,38 +130,33 @@ export function GoogleSheetsPanel({
 
   const hasValidUrl = isValidAppsScriptUrl(appsScriptUrl);
 
-  // Hidrasi otomatis dari cache lokal saat panel dibuka atau wilayah diganti (tanpa memanggil Google Sheets)
-  useEffect(() => {
-    if (!isOpen) return;
-    const cachedTechs = readTechniciansCache();
-    if (cachedTechs && cachedTechs.technicians.length > 0 && technicians.length === 0) {
-      setTechnicians(cachedTechs.technicians);
-      setTechNotice(
-        `Menampilkan ${cachedTechs.technicians.length} teknisi dari cache lokal (klik Muat Daftar Teknisi untuk sinkronisasi Google Sheets).`
-      );
-    }
-  }, [isOpen, technicians.length]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const cachedSchools = readSchoolsCache(selectedRegion);
-    if (cachedSchools && cachedSchools.schools.length > 0) {
-      const filteredByJenjang =
-        selectedJenjang !== "ALL"
-          ? cachedSchools.schools.filter(
-              (s) => s.jenjang.toUpperCase() === selectedJenjang.toUpperCase()
-            )
-          : cachedSchools.schools;
-      setSchools(filteredByJenjang);
-      setPage(1);
-      setSchoolsSource("sheets");
-      setSchoolNotice(
-        `Menampilkan ${filteredByJenjang.length.toLocaleString(
-          "id-ID"
-        )} sekolah dari cache lokal.`
-      );
-    }
-  }, [isOpen, selectedRegion, selectedJenjang]);
+  const hydrateSchoolsFromCache = useCallback(
+    (regionCode: string, jenjangFilter: string) => {
+      const cached = readSchoolsCache(regionCode);
+      if (cached && cached.schools.length > 0) {
+        const filtered =
+          jenjangFilter !== "ALL"
+            ? cached.schools.filter(
+                (s) => s.jenjang.toUpperCase() === jenjangFilter.toUpperCase()
+              )
+            : cached.schools;
+        setSchools(filtered);
+        setPage(1);
+        setSchoolsSource("sheets");
+        setSchoolNotice(
+          `Menampilkan ${filtered.length.toLocaleString(
+            "id-ID"
+          )} sekolah dari cache lokal.`
+        );
+      } else {
+        setSchools([]);
+        setPage(1);
+        setSchoolsSource(null);
+        setSchoolNotice(null);
+      }
+    },
+    []
+  );
 
   const handleLoadTechnicians = useCallback(async () => {
     if (!isValidAppsScriptUrl(appsScriptUrl)) {
@@ -491,7 +506,7 @@ export function GoogleSheetsPanel({
     } finally {
       setIsSavingSchools(false);
     }
-  }, [appsScriptUrl, schools]);
+  }, [appsScriptUrl, schools, selectedRegion]);
 
   const handleLoadSchoolsFromSheets = useCallback(async () => {
     if (!isValidAppsScriptUrl(appsScriptUrl)) {
@@ -866,7 +881,11 @@ export function GoogleSheetsPanel({
                   <select
                     id="region-select"
                     value={selectedRegion}
-                    onChange={(e) => setSelectedRegion(e.target.value)}
+                    onChange={(e) => {
+                      const nextRegion = e.target.value;
+                      setSelectedRegion(nextRegion);
+                      hydrateSchoolsFromCache(nextRegion, selectedJenjang);
+                    }}
                     className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
                   >
                     {EAST_JAVA_REGIONS.map((region) => (
