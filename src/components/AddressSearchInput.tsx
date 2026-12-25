@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Loader2, MapPin, Search, SlidersHorizontal, X } from "lucide-react";
+import { Loader2, MapPin, School, Search, SlidersHorizontal, X } from "lucide-react";
 import type { GeoPoint } from "@/types/maps";
 import { isValidCoordinate } from "@/lib/geo";
-import { searchAddress, type NominatimSearchResult } from "@/lib/nominatim";
+import type { PlaceSearchItem } from "@/app/api/places/search/route";
 
 interface AddressSearchInputProps {
   label?: string;
   placeholder?: string;
   onSelect: (point: GeoPoint) => void;
+  onSelectSchoolName?: (name: string) => void;
+  searchMode?: "address" | "school";
   selectedPoint?: GeoPoint | null;
   disabled?: boolean;
 }
@@ -18,6 +20,8 @@ export function AddressSearchInput({
   label,
   placeholder = "Cari alamat atau nama lokasi...",
   onSelect,
+  onSelectSchoolName,
+  searchMode = "address",
   selectedPoint,
   disabled = false,
 }: AddressSearchInputProps) {
@@ -25,7 +29,7 @@ export function AddressSearchInput({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<NominatimSearchResult[]>([]);
+  const [results, setResults] = useState<PlaceSearchItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -63,8 +67,21 @@ export function AddressSearchInput({
       setIsSearching(true);
       setSearchError(null);
       try {
-        const items = await searchAddress(trimmed, controller.signal);
-        setResults(items);
+        const params = new URLSearchParams({
+          q: trimmed,
+          mode: searchMode,
+        });
+        const response = await fetch(`/api/places/search?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error("Gagal mencari lokasi");
+        }
+        const data = (await response.json()) as {
+          ok?: boolean;
+          results?: PlaceSearchItem[];
+        };
+        setResults(Array.isArray(data.results) ? data.results : []);
         setIsOpen(true);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -75,20 +92,23 @@ export function AddressSearchInput({
       } finally {
         setIsSearching(false);
       }
-    }, 500);
+    }, 350);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, manualMode]);
+  }, [query, manualMode, searchMode]);
 
-  function handleSelectResult(item: NominatimSearchResult) {
+  function handleSelectResult(item: PlaceSearchItem) {
     onSelect({
       lat: item.lat,
       lng: item.lng,
       address: item.displayName,
     });
+    if (searchMode === "school" && item.source === "kemendikbud") {
+      onSelectSchoolName?.(item.title);
+    }
     setQuery(item.displayName);
     setIsOpen(false);
   }
@@ -208,18 +228,44 @@ export function AddressSearchInput({
               ) : (
                 <ul role="listbox" className="divide-y divide-zinc-100">
                   {results.map((item) => (
-                    <li key={item.placeId}>
+                    <li key={item.id}>
                       <button
                         type="button"
                         onClick={() => handleSelectResult(item)}
                         className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-zinc-50 focus-visible:bg-zinc-100 focus-visible:outline-none"
                       >
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        {item.source === "kemendikbud" ? (
+                          <School className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600" />
+                        ) : (
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        )}
                         <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 text-xs font-medium text-zinc-900">
-                            {item.displayName}
-                          </p>
-                          <p className="mt-0.5 font-mono text-[11px] text-zinc-500 tabular-nums">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-xs font-semibold text-zinc-900">
+                              {item.title}
+                            </p>
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                item.source === "kemendikbud"
+                                  ? "bg-sky-50 text-sky-700"
+                                  : item.source === "region-fallback"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-zinc-100 text-zinc-600"
+                              }`}
+                            >
+                              {item.source === "kemendikbud"
+                                ? "Sekolah"
+                                : item.source === "region-fallback"
+                                ? "Wilayah"
+                                : "Peta"}
+                            </span>
+                          </div>
+                          {item.subtitle ? (
+                            <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-600">
+                              {item.subtitle}
+                            </p>
+                          ) : null}
+                          <p className="mt-0.5 font-mono text-[10px] text-zinc-400 tabular-nums">
                             {item.lat.toFixed(5)}, {item.lng.toFixed(5)}
                           </p>
                         </div>

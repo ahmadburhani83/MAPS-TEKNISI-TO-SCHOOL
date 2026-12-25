@@ -692,10 +692,16 @@ export function TechnicianDashboard() {
 
               <AddressSearchInput
                 label="Lokasi Sekolah"
-                placeholder="Cari alamat/nama sekolah..."
+                placeholder="Ketik nama sekolah atau alamat..."
+                searchMode="school"
                 onSelect={(pt) => {
                   setPendingSchoolPoint(pt);
                   setSchoolFormError(null);
+                }}
+                onSelectSchoolName={(name) => {
+                  if (!newSchoolName.trim()) {
+                    setNewSchoolName(name);
+                  }
                 }}
                 selectedPoint={pendingSchoolPoint}
               />
