@@ -102,10 +102,10 @@ export function GoogleSheetsPanel({
   const [selectedJenjang, setSelectedJenjang] = useState<string>("ALL");
   const [schoolSearch, setSchoolSearch] = useState<string>("");
   const [page, setPage] = useState<number>(1);
-  const [schools, setSchools] = useState<KemendikbudSchool[]>(() => {
-    const raw = readSchoolsCache(EAST_JAVA_REGIONS[0].code)?.schools ?? [];
-    return filterSchoolsByDigipem(EAST_JAVA_REGIONS[0].code, raw).schools;
-  });
+  const [onlyDigipemCsv, setOnlyDigipemCsv] = useState(false);
+  const [schools, setSchools] = useState<KemendikbudSchool[]>(
+    () => readSchoolsCache(EAST_JAVA_REGIONS[0].code)?.schools ?? []
+  );
   const [schoolsSource, setSchoolsSource] = useState<
     "kemendikbud" | "sheets" | null
   >(() =>
@@ -120,16 +120,11 @@ export function GoogleSheetsPanel({
   const [schoolError, setSchoolError] = useState<string | null>(null);
   const [schoolNotice, setSchoolNotice] = useState<string | null>(() => {
     const cached = readSchoolsCache(EAST_JAVA_REGIONS[0].code);
-    if (!cached || cached.schools.length === 0) return null;
-    const { schools: filtered, isFiltered } = filterSchoolsByDigipem(
-      EAST_JAVA_REGIONS[0].code,
-      cached.schools
-    );
-    return `Menampilkan ${filtered.length.toLocaleString(
-      "id-ID"
-    )} sekolah dari cache lokal${
-      isFiltered ? " (Filter Sasaran Digipem 2026)" : ""
-    }.`;
+    return cached && cached.schools.length > 0
+      ? `Menampilkan ${cached.schools.length.toLocaleString(
+          "id-ID"
+        )} sekolah dari cache lokal.`
+      : null;
   });
   const [addingNpsn, setAddingNpsn] = useState<string | null>(null);
   const [addedNpsnSet, setAddedNpsnSet] = useState<Record<string, boolean>>({});
@@ -142,19 +137,18 @@ export function GoogleSheetsPanel({
   const hasValidUrl = isValidAppsScriptUrl(appsScriptUrl);
 
   const hydrateSchoolsFromCache = useCallback(
-    (regionCode: string, jenjangFilter: string) => {
+    (regionCode: string, jenjangFilter: string, useDigipem = onlyDigipemCsv) => {
       const cached = readSchoolsCache(regionCode);
       if (cached && cached.schools.length > 0) {
-        const { schools: digipemFiltered, isFiltered } = filterSchoolsByDigipem(
-          regionCode,
-          cached.schools
-        );
+        const baseList = useDigipem
+          ? filterSchoolsByDigipem(regionCode, cached.schools).schools
+          : cached.schools;
         const filtered =
           jenjangFilter !== "ALL"
-            ? digipemFiltered.filter(
+            ? baseList.filter(
                 (s) => s.jenjang.toUpperCase() === jenjangFilter.toUpperCase()
               )
-            : digipemFiltered;
+            : baseList;
         setSchools(filtered);
         setPage(1);
         setSchoolsSource("sheets");
@@ -162,7 +156,7 @@ export function GoogleSheetsPanel({
           `Menampilkan ${filtered.length.toLocaleString(
             "id-ID"
           )} sekolah dari cache lokal${
-            isFiltered ? " (Filter Sasaran Digipem 2026)" : ""
+            useDigipem ? " (Filter CSV Digipem)" : ""
           }.`
         );
       } else {
@@ -172,7 +166,7 @@ export function GoogleSheetsPanel({
         setSchoolNotice(null);
       }
     },
-    []
+    [onlyDigipemCsv]
   );
 
   const handleLoadTechnicians = useCallback(async () => {
@@ -517,14 +511,13 @@ export function GoogleSheetsPanel({
       }
 
       const rawAll = Array.from(dedupedMap.values());
-      const { schools: allSchools, isFiltered } = filterSchoolsByDigipem(
-        selectedRegion,
-        rawAll
-      );
+      const allSchools = onlyDigipemCsv
+        ? filterSchoolsByDigipem(selectedRegion, rawAll).schools
+        : rawAll;
       setSchools(allSchools);
       setPage(1);
       setSchoolsSource("kemendikbud");
-      writeSchoolsCache(selectedRegion, allSchools);
+      writeSchoolsCache(selectedRegion, rawAll);
 
       const missingCount = allSchools.filter(
         (s) => s.lat === null || s.lng === null
@@ -535,9 +528,7 @@ export function GoogleSheetsPanel({
         setSchoolNotice(
           `Berhasil mengambil ${allSchools.length.toLocaleString(
             "id-ID"
-          )} sekolah${
-            isFiltered ? " sesuai CSV Sasaran Digipem 2026" : " Kemendikbud"
-          } dan disimpan ke cache lokal.`
+          )} sekolah Kemendikbud (Non-Kemenag) dan disimpan ke cache lokal.`
         );
       }
     } catch (err) {
@@ -549,7 +540,7 @@ export function GoogleSheetsPanel({
     } finally {
       setIsFetchingSchools(false);
     }
-  }, [handleEnrichMissingCoords, selectedRegion, selectedJenjang, schoolSearch]);
+  }, [handleEnrichMissingCoords, onlyDigipemCsv, selectedRegion, selectedJenjang, schoolSearch]);
 
   const handleSaveSchoolsToSheets = useCallback(async () => {
     if (!isValidAppsScriptUrl(appsScriptUrl)) {
@@ -737,17 +728,16 @@ export function GoogleSheetsPanel({
       }
 
       const loaded = Array.isArray(data.schools) ? data.schools : [];
-      const { schools: digipemFiltered, isFiltered } = filterSchoolsByDigipem(
-        selectedRegion,
-        loaded
-      );
-      writeSchoolsCache(selectedRegion, digipemFiltered);
+      writeSchoolsCache(selectedRegion, loaded);
+      const baseList = onlyDigipemCsv
+        ? filterSchoolsByDigipem(selectedRegion, loaded).schools
+        : loaded;
       const filteredByJenjang =
         selectedJenjang !== "ALL"
-          ? digipemFiltered.filter(
+          ? baseList.filter(
               (s) => s.jenjang.toUpperCase() === selectedJenjang.toUpperCase()
             )
-          : digipemFiltered;
+          : baseList;
 
       setSchools(filteredByJenjang);
       setPage(1);
@@ -756,7 +746,7 @@ export function GoogleSheetsPanel({
         `Berhasil memuat ${filteredByJenjang.length.toLocaleString(
           "id-ID"
         )} sekolah dari Google Sheets${
-          isFiltered ? " (Filter Sasaran Digipem 2026)" : ""
+          onlyDigipemCsv ? " (Filter CSV Digipem)" : ""
         } & disimpan ke cache lokal.`
       );
     } catch (err) {
@@ -768,7 +758,7 @@ export function GoogleSheetsPanel({
     } finally {
       setIsLoadingSheetSchools(false);
     }
-  }, [appsScriptUrl, selectedRegion, selectedJenjang, schoolSearch]);
+  }, [appsScriptUrl, onlyDigipemCsv, selectedRegion, selectedJenjang, schoolSearch]);
 
   const handleAddRowToRoute = useCallback(
     async (school: KemendikbudSchool) => {
@@ -1203,12 +1193,35 @@ export function GoogleSheetsPanel({
                           );
                           return;
                         }
-                        hydrateSchoolsFromCache(selectedRegion, selectedJenjang);
+                        setOnlyDigipemCsv(true);
+                        hydrateSchoolsFromCache(
+                          selectedRegion,
+                          selectedJenjang,
+                          true
+                        );
                         setSchoolNotice(
                           `Berhasil mengimpor ${count} NPSN Sasaran Digipem dari "${file.name}" untuk wilayah ini.`
                         );
                       }}
                     />
+                  </label>
+
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={onlyDigipemCsv}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setOnlyDigipemCsv(checked);
+                        hydrateSchoolsFromCache(
+                          selectedRegion,
+                          selectedJenjang,
+                          checked
+                        );
+                      }}
+                      className="h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-950 accent-emerald-500"
+                    />
+                    Filter CSV Digipem
                   </label>
 
                   <button

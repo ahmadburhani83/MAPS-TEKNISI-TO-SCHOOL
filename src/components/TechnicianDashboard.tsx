@@ -141,6 +141,7 @@ export function TechnicianDashboard() {
   const [regionSchoolsNotice, setRegionSchoolsNotice] = useState<string | null>(
     null
   );
+  const [onlyDigipemCsv, setOnlyDigipemCsv] = useState(false);
   const [addingSchoolNpsn, setAddingSchoolNpsn] = useState<string | null>(null);
 
   // State pilih kabupaten teknisi di Section 1
@@ -501,11 +502,10 @@ export function TechnicianDashboard() {
       if (!forceSheets) {
         const cached = readSchoolsCache(regionCode);
         if (cached && cached.schools.length > 0) {
-          const { schools: filtered } = filterSchoolsByDigipem(
-            regionCode,
-            cached.schools
-          );
-          setRegionSchools(filtered);
+          const list = onlyDigipemCsv
+            ? filterSchoolsByDigipem(regionCode, cached.schools).schools
+            : cached.schools;
+          setRegionSchools(list);
           setRegionSchoolsSource("cache");
           return;
         }
@@ -539,8 +539,10 @@ export function TechnicianDashboard() {
         }
         const loaded = Array.isArray(data.schools) ? data.schools : [];
         writeSchoolsCache(regionCode, loaded);
-        const { schools: filtered } = filterSchoolsByDigipem(regionCode, loaded);
-        setRegionSchools(filtered);
+        const list = onlyDigipemCsv
+          ? filterSchoolsByDigipem(regionCode, loaded).schools
+          : loaded;
+        setRegionSchools(list);
         setRegionSchoolsSource("sheets");
       } catch (err) {
         setRegionSchoolsError(
@@ -552,7 +554,7 @@ export function TechnicianDashboard() {
         setIsLoadingRegionSchools(false);
       }
     },
-    [appsScriptUrl]
+    [appsScriptUrl, onlyDigipemCsv]
   );
 
   const handleSelectRegionSchool = useCallback(
@@ -1113,13 +1115,36 @@ export function TechnicianDashboard() {
                     </div>
                   ) : (
                     <>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
                         <span>
                           {regionSchools.length.toLocaleString("id-ID")} sekolah{" "}
                           {regionSchoolsSource === "cache"
                             ? "(dari Cache Lokal)"
                             : "(dari Google Sheets)"}
                         </span>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-300">
+                          <input
+                            type="checkbox"
+                            checked={onlyDigipemCsv}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setOnlyDigipemCsv(checked);
+                              const cached = readSchoolsCache(selectedSchoolRegion);
+                              if (cached && cached.schools.length > 0) {
+                                setRegionSchools(
+                                  checked
+                                    ? filterSchoolsByDigipem(
+                                        selectedSchoolRegion,
+                                        cached.schools
+                                      ).schools
+                                    : cached.schools
+                                );
+                              }
+                            }}
+                            className="h-3.5 w-3.5 rounded border-zinc-600 bg-zinc-900 accent-emerald-500"
+                          />
+                          Filter CSV Digipem (SD)
+                        </label>
                       </div>
                       <input
                         type="text"
