@@ -1157,8 +1157,10 @@ export function TechnicianDashboard() {
                                   <p className="truncate text-xs font-medium text-zinc-100">
                                     {s.namaSekolah}
                                   </p>
-                                  <p className="truncate text-[10px] text-zinc-400">
-                                    {s.jenjang} · {s.kecamatan || s.alamat}
+                                  <p className="mt-0.5 line-clamp-2 text-[10px] text-zinc-400">
+                                    {[s.jenjang, s.alamat, s.kecamatan]
+                                      .filter(Boolean)
+                                      .join(" · ")}
                                   </p>
                                 </div>
                                 <span
