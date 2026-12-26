@@ -50,6 +50,7 @@ import {
   EAST_JAVA_REGIONS,
   type KemendikbudSchool,
 } from "@/lib/kemendikbud";
+import { filterSchoolsByDigipem } from "@/lib/digipem-filter";
 import { AddressSearchInput } from "@/components/AddressSearchInput";
 import {
   GoogleSheetsPanel,
@@ -500,7 +501,11 @@ export function TechnicianDashboard() {
       if (!forceSheets) {
         const cached = readSchoolsCache(regionCode);
         if (cached && cached.schools.length > 0) {
-          setRegionSchools(cached.schools);
+          const { schools: filtered } = filterSchoolsByDigipem(
+            regionCode,
+            cached.schools
+          );
+          setRegionSchools(filtered);
           setRegionSchoolsSource("cache");
           return;
         }
@@ -534,7 +539,8 @@ export function TechnicianDashboard() {
         }
         const loaded = Array.isArray(data.schools) ? data.schools : [];
         writeSchoolsCache(regionCode, loaded);
-        setRegionSchools(loaded);
+        const { schools: filtered } = filterSchoolsByDigipem(regionCode, loaded);
+        setRegionSchools(filtered);
         setRegionSchoolsSource("sheets");
       } catch (err) {
         setRegionSchoolsError(
