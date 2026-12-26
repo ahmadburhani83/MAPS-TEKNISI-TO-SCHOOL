@@ -89,6 +89,11 @@ const KEMENAG_BENTUK_SET = new Set([
   "RA",
   "MDT",
   "PP",
+  "PPS",
+  "PONDOK PESANTREN",
+  "PKPPS",
+  "PDF",
+  "SPM",
 ]);
 
 const KEMENAG_NAME_PREFIXES = [

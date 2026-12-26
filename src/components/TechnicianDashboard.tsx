@@ -18,6 +18,7 @@ import {
   MapPin,
   Navigation,
   Plus,
+  RefreshCw,
   Route,
   RotateCcw,
   School,
@@ -40,10 +41,16 @@ import {
   isValidAppsScriptUrl,
 } from "@/lib/apps-script-template";
 import {
+  readSchoolsCache,
   readTechniciansCache,
   upsertTechnicianInCache,
+  writeSchoolsCache,
   writeTechniciansCache,
 } from "@/lib/sheets-cache";
+import {
+  EAST_JAVA_REGIONS,
+  type KemendikbudSchool,
+} from "@/lib/kemendikbud";
 import { AddressSearchInput } from "@/components/AddressSearchInput";
 import {
   GoogleSheetsPanel,
@@ -115,12 +122,28 @@ export function TechnicianDashboard() {
   >({});
   const [isCalculatingRoutes, setIsCalculatingRoutes] = useState(false);
 
-  // State form tambah sekolah
-  const [newSchoolName, setNewSchoolName] = useState("");
+  // State form tambah sekolah (tanpa input nama terpisah)
+  const [selectedSchoolTitle, setSelectedSchoolTitle] = useState("");
   const [pendingSchoolPoint, setPendingSchoolPoint] = useState<GeoPoint | null>(
     null
   );
   const [schoolFormError, setSchoolFormError] = useState<string | null>(null);
+
+  // State pilih kabupaten & cache sekolah di Section 2
+  const [selectedSchoolRegion, setSelectedSchoolRegion] = useState<string>("");
+  const [regionSchools, setRegionSchools] = useState<KemendikbudSchool[]>([]);
+  const [regionSchoolQuery, setRegionSchoolQuery] = useState<string>("");
+  const [isLoadingRegionSchools, setIsLoadingRegionSchools] = useState(false);
+  const [regionSchoolsSource, setRegionSchoolsSource] = useState<
+    "cache" | "sheets" | null
+  >(null);
+  const [regionSchoolsError, setRegionSchoolsError] = useState<string | null>(
+    null
+  );
+  const [addingSchoolNpsn, setAddingSchoolNpsn] = useState<string | null>(null);
+
+  // State pilih kabupaten teknisi di Section 1
+  const [selectedTechRegion, setSelectedTechRegion] = useState<string>("ALL");
 
   // State geolocation GPS
   const [isLocatingGps, setIsLocatingGps] = useState(false);
@@ -432,11 +455,6 @@ export function TechnicianDashboard() {
 
   function handleAddSchoolSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const trimmedName = newSchoolName.trim();
-    if (trimmedName.length < 2) {
-      setSchoolFormError("Nama sekolah minimal 2 karakter.");
-      return;
-    }
     if (!pendingSchoolPoint) {
       setSchoolFormError(
         "Pilih lokasi sekolah lewat pencarian, Lat/Lng, atau klik di peta."
@@ -444,11 +462,132 @@ export function TechnicianDashboard() {
       return;
     }
 
+    const fallbackName =
+      selectedSchoolTitle.trim() ||
+      pendingSchoolPoint.address?.split(",")[0]?.trim() ||
+      `Sekolah ${schools.length + 1}`;
+
     setSchoolFormError(null);
-    addSchool(trimmedName, pendingSchoolPoint);
-    setNewSchoolName("");
+    addSchool(fallbackName, pendingSchoolPoint);
+    setSelectedSchoolTitle("");
     setPendingSchoolPoint(null);
   }
+
+  const loadRegionSchools = useCallback(
+    async (regionCode: string, forceSheets = false) => {
+      setRegionSchoolsError(null);
+      if (!regionCode) {
+        setRegionSchools([]);
+        setRegionSchoolsSource(null);
+        return;
+      }
+
+      if (!forceSheets) {
+        const cached = readSchoolsCache(regionCode);
+        if (cached && cached.schools.length > 0) {
+          setRegionSchools(cached.schools);
+          setRegionSchoolsSource("cache");
+          return;
+        }
+      }
+
+      if (!isValidAppsScriptUrl(appsScriptUrl)) {
+        setRegionSchoolsError(
+          "URL Apps Script belum valid. Atur di DB Sekolah."
+        );
+        return;
+      }
+
+      setIsLoadingRegionSchools(true);
+      try {
+        const params = new URLSearchParams({
+          action: "listSchools",
+          kabupaten: regionCode,
+        });
+        const res = await fetch(`/api/sheets?${params.toString()}`, {
+          headers: { "x-apps-script-url": appsScriptUrl.trim() },
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          schools?: KemendikbudSchool[];
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          throw new Error(
+            data.error || "Gagal memuat data sekolah dari Google Sheets."
+          );
+        }
+        const loaded = Array.isArray(data.schools) ? data.schools : [];
+        writeSchoolsCache(regionCode, loaded);
+        setRegionSchools(loaded);
+        setRegionSchoolsSource("sheets");
+      } catch (err) {
+        setRegionSchoolsError(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat data sekolah dari Google Sheets."
+        );
+      } finally {
+        setIsLoadingRegionSchools(false);
+      }
+    },
+    [appsScriptUrl]
+  );
+
+  const handleSelectRegionSchool = useCallback(
+    async (school: KemendikbudSchool) => {
+      setRegionSchoolsError(null);
+      const formattedAddr = [
+        school.alamat,
+        school.kecamatan,
+        school.kabupatenKota,
+      ]
+        .filter((p) => p.trim().length > 0)
+        .join(", ");
+
+      if (school.lat !== null && school.lng !== null) {
+        addSchool(school.namaSekolah, {
+          lat: school.lat,
+          lng: school.lng,
+          address: formattedAddr || undefined,
+        });
+        return;
+      }
+
+      setAddingSchoolNpsn(school.npsn);
+      try {
+        const q = [school.namaSekolah, school.kecamatan, school.kabupatenKota]
+          .filter(Boolean)
+          .join(" ");
+        const res = await fetch(
+          `/api/places/search?q=${encodeURIComponent(q)}&mode=school`
+        );
+        const data = (await res.json()) as {
+          ok?: boolean;
+          results?: Array<{ lat: number; lng: number; displayName: string }>;
+        };
+        if (res.ok && data.ok && data.results && data.results.length > 0) {
+          const best = data.results[0];
+          addSchool(school.namaSekolah, {
+            lat: best.lat,
+            lng: best.lng,
+            address: formattedAddr || best.displayName,
+          });
+        } else {
+          setRegionSchoolsError(
+            `Koordinat "${school.namaSekolah}" belum tersedia. Silakan cari atau klik di peta.`
+          );
+        }
+      } catch {
+        setRegionSchoolsError(
+          `Gagal mencari koordinat untuk "${school.namaSekolah}".`
+        );
+      } finally {
+        setAddingSchoolNpsn(null);
+      }
+    },
+    [addSchool]
+  );
 
   const effectiveRoutesBySchoolId = useMemo(
     () => (!homeLocation || schools.length === 0 ? {} : routesBySchoolId),
@@ -536,7 +675,7 @@ export function TechnicianDashboard() {
               onClick={() => {
                 clearAll();
                 setPendingSchoolPoint(null);
-                setNewSchoolName("");
+                setSelectedSchoolTitle("");
                 setActiveSchoolId(null);
                 setPickMode("idle");
               }}
@@ -593,6 +732,32 @@ export function TechnicianDashboard() {
             </div>
 
             <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-3.5">
+              <div>
+                <label
+                  htmlFor="tech-region-select"
+                  className="mb-1.5 block text-xs font-medium text-zinc-700"
+                >
+                  Kabupaten / Kota Teknisi
+                </label>
+                <select
+                  id="tech-region-select"
+                  value={selectedTechRegion}
+                  onChange={(e) => {
+                    setSelectedTechRegion(e.target.value);
+                    setIsTechDropdownOpen(true);
+                    void fetchTechniciansForDropdown(false);
+                  }}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                >
+                  <option value="ALL">Semua Kabupaten / Kota</option>
+                  {EAST_JAVA_REGIONS.map((region) => (
+                    <option key={region.code} value={region.code}>
+                      {region.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div ref={techInputContainerRef} className="relative">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label
@@ -665,6 +830,34 @@ export function TechnicianDashboard() {
                         <ul className="divide-y divide-zinc-100">
                           {savedTechList
                             .filter((t) => {
+                              if (selectedTechRegion !== "ALL") {
+                                const regLabel =
+                                  EAST_JAVA_REGIONS.find(
+                                    (r) => r.code === selectedTechRegion
+                                  )?.label.toLowerCase() ?? "";
+                                const addrLower = t.address.toLowerCase();
+                                if (selectedTechRegion === "056400") {
+                                  if (!addrLower.includes("kota mojokerto")) {
+                                    return false;
+                                  }
+                                } else if (selectedTechRegion === "050300") {
+                                  if (
+                                    !addrLower.includes("mojokerto") ||
+                                    addrLower.includes("kota mojokerto")
+                                  ) {
+                                    return false;
+                                  }
+                                } else {
+                                  const keyword = regLabel
+                                    .replace("kab. ", "")
+                                    .replace("kota ", "")
+                                    .replace(" (wilayah jombang)", "")
+                                    .trim();
+                                  if (keyword && !addrLower.includes(keyword)) {
+                                    return false;
+                                  }
+                                }
+                              }
                               const q = state.home.technicianName.trim().toLowerCase();
                               if (!q) return true;
                               return (
@@ -811,7 +1004,7 @@ export function TechnicianDashboard() {
             aria-labelledby="section-schools-heading"
             className="space-y-3"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2
                 id="section-schools-heading"
                 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-zinc-500 uppercase"
@@ -819,40 +1012,155 @@ export function TechnicianDashboard() {
                 <School className="h-3.5 w-3.5 text-zinc-700" />
                 2. Daftar Sekolah Tujuan ({schools.length})
               </h2>
-              {isCalculatingRoutes ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Menghitung rute...
-                </span>
+              <div className="flex items-center gap-2">
+                {isCalculatingRoutes ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Menghitung rute...
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => openSheetsPanel("schools")}
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900"
+                >
+                  <Database className="h-3 w-3" />
+                  Kelola DB Sekolah
+                </button>
+              </div>
+            </div>
+
+            {/* Pilih Kabupaten dulu -> Sekolah dari Cache / Google Sheets */}
+            <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-white p-3.5">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="school-region-select"
+                    className="block text-xs font-medium text-zinc-700"
+                  >
+                    Pilih Kabupaten / Kota Sekolah (Google Sheets)
+                  </label>
+                  {selectedSchoolRegion ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void loadRegionSchools(selectedSchoolRegion, true)
+                      }
+                      disabled={isLoadingRegionSchools}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 hover:text-zinc-900 disabled:opacity-50"
+                      title="Muat ulang dari Google Sheets jika diperlukan"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 ${
+                          isLoadingRegionSchools ? "animate-spin" : ""
+                        }`}
+                      />
+                      Sync Sheets
+                    </button>
+                  ) : null}
+                </div>
+                <select
+                  id="school-region-select"
+                  value={selectedSchoolRegion}
+                  onChange={(e) => {
+                    const nextCode = e.target.value;
+                    setSelectedSchoolRegion(nextCode);
+                    setRegionSchoolQuery("");
+                    void loadRegionSchools(nextCode, false);
+                  }}
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                >
+                  <option value="">-- Pilih Kabupaten / Kota --</option>
+                  {EAST_JAVA_REGIONS.map((region) => (
+                    <option key={region.code} value={region.code}>
+                      {region.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedSchoolRegion ? (
+                <div className="space-y-2">
+                  {isLoadingRegionSchools ? (
+                    <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs text-zinc-600">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Memuat daftar sekolah pertama kali dari Google Sheets...
+                    </div>
+                  ) : regionSchoolsError ? (
+                    <p className="text-xs text-rose-600">{regionSchoolsError}</p>
+                  ) : regionSchools.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50 px-3 py-2.5 text-[11px] text-zinc-500">
+                      Belum ada data sekolah tersimpan di Google Sheets untuk
+                      wilayah ini. Klik <strong>Kelola DB Sekolah</strong> untuk
+                      mengambil &amp; menyimpan data Kemendikbud.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+                        <span>
+                          {regionSchools.length.toLocaleString("id-ID")} sekolah{" "}
+                          {regionSchoolsSource === "cache"
+                            ? "(dari Cache Lokal)"
+                            : "(dari Google Sheets)"}
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={regionSchoolQuery}
+                        onChange={(e) => setRegionSchoolQuery(e.target.value)}
+                        placeholder="Ketik untuk saring nama sekolah / jenjang / kecamatan..."
+                        className="w-full rounded-lg border border-zinc-200 bg-zinc-50/70 px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                      />
+                      <div className="max-h-48 overflow-y-auto rounded-lg border border-zinc-200 divide-y divide-zinc-100">
+                        {regionSchools
+                          .filter((s) => {
+                            const q = regionSchoolQuery.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              s.namaSekolah.toLowerCase().includes(q) ||
+                              s.jenjang.toLowerCase().includes(q) ||
+                              s.kecamatan.toLowerCase().includes(q) ||
+                              s.alamat.toLowerCase().includes(q)
+                            );
+                          })
+                          .slice(0, 60)
+                          .map((s) => (
+                            <button
+                              key={s.npsn}
+                              type="button"
+                              disabled={addingSchoolNpsn === s.npsn}
+                              onClick={() => void handleSelectRegionSchool(s)}
+                              className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-zinc-50 disabled:opacity-50"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-medium text-zinc-900">
+                                  {s.namaSekolah}
+                                </p>
+                                <p className="truncate text-[10px] text-zinc-500">
+                                  {s.jenjang} · {s.kecamatan || s.alamat}
+                                </p>
+                              </div>
+                              <span className="shrink-0 rounded border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-medium text-zinc-700">
+                                {addingSchoolNpsn === s.npsn ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  "+ Tambah"
+                                )}
+                              </span>
+                            </button>
+                          ))}
+                      </div>
+                    </>
+                  )}
+                </div>
               ) : null}
             </div>
 
-            {/* Form Tambah Sekolah */}
+            {/* Form Tambah Lokasi Sekolah Manual / Pencarian / Peta */}
             <form
               onSubmit={handleAddSchoolSubmit}
               className="space-y-3 rounded-xl border border-zinc-200 bg-white p-3.5"
             >
-              <div>
-                <label
-                  htmlFor="school-name"
-                  className="mb-1.5 block text-xs font-medium text-zinc-700"
-                >
-                  Nama Sekolah
-                </label>
-                <input
-                  id="school-name"
-                  type="text"
-                  value={newSchoolName}
-                  onChange={(e) => {
-                    setNewSchoolName(e.target.value);
-                    setSchoolFormError(null);
-                  }}
-                  placeholder="Contoh: SMAN 1 Jakarta"
-                  maxLength={120}
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors hover:border-zinc-300 focus:border-zinc-900 focus:outline-none"
-                />
-              </div>
-
               <AddressSearchInput
                 label="Lokasi Sekolah"
                 placeholder="Ketik nama sekolah atau alamat..."
@@ -862,9 +1170,7 @@ export function TechnicianDashboard() {
                   setSchoolFormError(null);
                 }}
                 onSelectSchoolName={(name) => {
-                  if (!newSchoolName.trim()) {
-                    setNewSchoolName(name);
-                  }
+                  setSelectedSchoolTitle(name);
                 }}
                 selectedPoint={pendingSchoolPoint}
               />

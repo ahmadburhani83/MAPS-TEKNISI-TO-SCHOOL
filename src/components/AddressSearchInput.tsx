@@ -106,7 +106,7 @@ export function AddressSearchInput({
       lng: item.lng,
       address: item.displayName,
     });
-    if (searchMode === "school" && item.source === "kemendikbud") {
+    if (searchMode === "school") {
       onSelectSchoolName?.(item.title);
     }
     setQuery(item.displayName);
