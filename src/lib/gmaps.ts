@@ -13,6 +13,10 @@ export function buildSingleGoogleMapsUrl(
   )}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 }
 
+export function buildWazeUrl(destination: GeoPoint): string {
+  return `https://waze.com/ul?ll=${destination.lat},${destination.lng}&navigate=yes`;
+}
+
 export function buildMultiStopGoogleMapsBatches(
   home: GeoPoint,
   schools: SchoolDestination[]

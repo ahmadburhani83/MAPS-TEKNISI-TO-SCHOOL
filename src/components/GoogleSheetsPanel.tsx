@@ -820,26 +820,26 @@ export function GoogleSheetsPanel({
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-zinc-950/50 p-2 sm:p-6"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-2 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="google-sheets-panel-title"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-100 shadow-2xl">
         {/* Header Modal */}
-        <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-900">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100">
               <Database className="h-4 w-4" />
             </div>
             <div>
               <h2
                 id="google-sheets-panel-title"
-                className="text-sm font-semibold tracking-tight text-zinc-900"
+                className="text-sm font-semibold tracking-tight text-zinc-100"
               >
                 Google Sheets &amp; Database Sekolah Kemendikbud
               </h2>
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-zinc-400">
                 Sinkronisasi data teknisi &amp; sekolah Non-Kemenag 8 wilayah
                 Jawa Timur
               </p>
@@ -850,8 +850,8 @@ export function GoogleSheetsPanel({
             <span
               className={`hidden items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${
                 hasValidUrl
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border-amber-200 bg-amber-50 text-amber-700"
+                  ? "border-emerald-800 bg-emerald-950/60 text-emerald-300"
+                  : "border-amber-800 bg-amber-950/60 text-amber-300"
               }`}
             >
               {hasValidUrl ? "Apps Script Terhubung" : "URL Belum Diatur"}
@@ -860,7 +860,7 @@ export function GoogleSheetsPanel({
               type="button"
               onClick={onClose}
               aria-label="Tutup panel Google Sheets"
-              className="rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              className="rounded-lg border border-zinc-700 bg-zinc-800 p-1.5 text-zinc-400 transition-colors hover:bg-zinc-700 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
             >
               <X className="h-4 w-4" />
             </button>
@@ -868,14 +868,14 @@ export function GoogleSheetsPanel({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-1 border-b border-zinc-200 bg-zinc-50/70 px-5 py-2.5">
+        <div className="flex flex-wrap gap-1 border-b border-zinc-800 bg-zinc-950/70 px-5 py-2.5">
           <button
             type="button"
             onClick={() => setActiveTab("technicians")}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 ${
               activeTab === "technicians"
-                ? "border-zinc-900 bg-zinc-900 text-white"
-                : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+                ? "border-zinc-100 bg-zinc-100 text-zinc-950"
+                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
             <Users className="h-3.5 w-3.5" />
@@ -885,10 +885,10 @@ export function GoogleSheetsPanel({
           <button
             type="button"
             onClick={() => setActiveTab("schools")}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 ${
               activeTab === "schools"
-                ? "border-zinc-900 bg-zinc-900 text-white"
-                : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+                ? "border-zinc-100 bg-zinc-100 text-zinc-950"
+                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
             <Database className="h-3.5 w-3.5" />
@@ -898,10 +898,10 @@ export function GoogleSheetsPanel({
           <button
             type="button"
             onClick={() => setActiveTab("settings")}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 ${
               activeTab === "settings"
-                ? "border-zinc-900 bg-zinc-900 text-white"
-                : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"
+                ? "border-zinc-100 bg-zinc-100 text-zinc-950"
+                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
             <Settings className="h-3.5 w-3.5" />
@@ -914,12 +914,12 @@ export function GoogleSheetsPanel({
           {/* TAB 1: TEKNISI */}
           {activeTab === "technicians" ? (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
                 <div>
-                  <h3 className="text-xs font-semibold text-zinc-900">
+                  <h3 className="text-xs font-semibold text-zinc-100">
                     Daftar Teknisi Tersimpan (Sheet: Teknisi)
                   </h3>
-                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
                     Muat nama teknisi &amp; lokasi rumah dari Google Sheets untuk
                     langsung menghitung rute.
                   </p>
@@ -930,7 +930,7 @@ export function GoogleSheetsPanel({
                     <button
                       type="button"
                       onClick={() => setActiveTab("settings")}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-800 bg-amber-950/60 px-3 py-1.5 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-900/60"
                     >
                       <Settings className="h-3.5 w-3.5" />
                       Atur URL Apps Script
@@ -940,7 +940,7 @@ export function GoogleSheetsPanel({
                     type="button"
                     onClick={handleLoadTechnicians}
                     disabled={isLoadingTechs}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-100 bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
                   >
                     {isLoadingTechs ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -953,26 +953,26 @@ export function GoogleSheetsPanel({
               </div>
 
               {techError ? (
-                <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">
+                <div className="flex items-start gap-2 rounded-lg border border-rose-800 bg-rose-950/60 px-3 py-2.5 text-xs text-rose-300">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{techError}</span>
                 </div>
               ) : null}
 
               {techNotice ? (
-                <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800">
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-800 bg-emerald-950/60 px-3 py-2.5 text-xs text-emerald-300">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{techNotice}</span>
                 </div>
               ) : null}
 
               {technicians.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 px-4 py-8 text-center text-xs text-zinc-500">
+                <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/50 px-4 py-8 text-center text-xs text-zinc-400">
                   Belum ada data teknisi dimuat. Klik &ldquo;Muat Daftar
                   Teknisi&rdquo; atau simpan teknisi dari panel utama.
                 </div>
               ) : (
-                <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+                <ul className="divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/40">
                   {technicians.map((tech) => (
                     <li
                       key={tech.id}
@@ -980,21 +980,21 @@ export function GoogleSheetsPanel({
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-semibold text-zinc-900">
+                          <span className="truncate text-sm font-semibold text-zinc-100">
                             {tech.technicianName}
                           </span>
                           {tech.lat !== null && tech.lng !== null ? (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-600 tabular-nums">
-                              <MapPin className="h-3 w-3 text-zinc-500" />
+                            <span className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300 tabular-nums">
+                              <MapPin className="h-3 w-3 text-zinc-400" />
                               {tech.lat.toFixed(5)}, {tech.lng.toFixed(5)}
                             </span>
                           ) : (
-                            <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">
+                            <span className="rounded-md border border-amber-800 bg-amber-950/60 px-2 py-0.5 text-[11px] text-amber-300">
                               Tanpa koordinat
                             </span>
                           )}
                         </div>
-                        <p className="line-clamp-1 text-xs text-zinc-500">
+                        <p className="line-clamp-1 text-xs text-zinc-400">
                           {tech.address || "Alamat belum diisi"}
                         </p>
                       </div>
@@ -1006,7 +1006,7 @@ export function GoogleSheetsPanel({
                             onUseTechnician(tech);
                             onClose();
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-100 bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950 transition-colors hover:bg-white"
                         >
                           <UserCheck className="h-3.5 w-3.5" />
                           Pakai
@@ -1016,7 +1016,7 @@ export function GoogleSheetsPanel({
                           onClick={() => handleDeleteTechnician(tech)}
                           disabled={deletingTechId === tech.id}
                           aria-label={`Hapus teknisi ${tech.technicianName}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-rose-800 hover:bg-rose-950/60 hover:text-rose-300 disabled:opacity-50"
                         >
                           {deletingTechId === tech.id ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1037,11 +1037,11 @@ export function GoogleSheetsPanel({
           {activeTab === "schools" ? (
             <div className="space-y-4">
               {/* Filter Bar */}
-              <div className="grid gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 md:grid-cols-12">
+              <div className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5 md:grid-cols-12">
                 <div className="md:col-span-4">
                   <label
                     htmlFor="region-select"
-                    className="mb-1 block text-[11px] font-medium text-zinc-700"
+                    className="mb-1 block text-[11px] font-medium text-zinc-300"
                   >
                     Wilayah Jawa Timur (8 Daerah)
                   </label>
@@ -1053,7 +1053,7 @@ export function GoogleSheetsPanel({
                       setSelectedRegion(nextRegion);
                       hydrateSchoolsFromCache(nextRegion, selectedJenjang);
                     }}
-                    className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-zinc-400 focus:outline-none"
                   >
                     {EAST_JAVA_REGIONS.map((region) => (
                       <option key={region.code} value={region.code}>
@@ -1069,7 +1069,7 @@ export function GoogleSheetsPanel({
                 <div className="md:col-span-3">
                   <label
                     htmlFor="jenjang-select"
-                    className="mb-1 block text-[11px] font-medium text-zinc-700"
+                    className="mb-1 block text-[11px] font-medium text-zinc-300"
                   >
                     Jenjang (Non-Kemenag)
                   </label>
@@ -1077,7 +1077,7 @@ export function GoogleSheetsPanel({
                     id="jenjang-select"
                     value={selectedJenjang}
                     onChange={(e) => setSelectedJenjang(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100 focus:border-zinc-400 focus:outline-none"
                   >
                     <option value="ALL">Semua Kemendikbud</option>
                     {KEMENDIKBUD_JENJANG_OPTIONS.map((j) => (
@@ -1091,7 +1091,7 @@ export function GoogleSheetsPanel({
                 <div className="md:col-span-5">
                   <label
                     htmlFor="school-db-search"
-                    className="mb-1 block text-[11px] font-medium text-zinc-700"
+                    className="mb-1 block text-[11px] font-medium text-zinc-300"
                   >
                     Cari Nama Sekolah / NPSN / Kecamatan
                   </label>
@@ -1101,7 +1101,7 @@ export function GoogleSheetsPanel({
                     value={schoolSearch}
                     onChange={(e) => setSchoolSearch(e.target.value)}
                     placeholder="Contoh: SMAN 1, 20502781, Jetis..."
-                    className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-400 focus:outline-none"
                   />
                 </div>
 
@@ -1110,7 +1110,7 @@ export function GoogleSheetsPanel({
                     type="button"
                     onClick={handleFetchKemendikbud}
                     disabled={isFetchingSchools || isEnrichingCoords}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-100 bg-zinc-100 px-3 py-2 text-xs font-medium text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
                   >
                     {isFetchingSchools ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1125,7 +1125,7 @@ export function GoogleSheetsPanel({
                       type="button"
                       onClick={() => void handleEnrichMissingCoords()}
                       disabled={isEnrichingCoords || isFetchingSchools}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700 bg-sky-700 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-600 bg-sky-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-sky-500 disabled:opacity-50"
                     >
                       {isEnrichingCoords ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1145,7 +1145,7 @@ export function GoogleSheetsPanel({
                     type="button"
                     onClick={handleSaveSchoolsToSheets}
                     disabled={isSavingSchools || schools.length === 0}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-700 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isSavingSchools ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1159,7 +1159,7 @@ export function GoogleSheetsPanel({
                     type="button"
                     onClick={handleLoadSchoolsFromSheets}
                     disabled={isLoadingSheetSchools}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-100 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 disabled:opacity-50"
                   >
                     {isLoadingSheetSchools ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1177,7 +1177,7 @@ export function GoogleSheetsPanel({
                       setTechnicians([]);
                       setSchoolNotice("Cache lokal berhasil dibersihkan.");
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-600 transition-colors hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-rose-800 hover:bg-rose-950/60 hover:text-rose-300"
                     title="Hapus data cache lokal di browser"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -1187,36 +1187,36 @@ export function GoogleSheetsPanel({
               </div>
 
               {schoolError ? (
-                <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">
+                <div className="flex items-start gap-2 rounded-lg border border-rose-800 bg-rose-950/60 px-3 py-2.5 text-xs text-rose-300">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{schoolError}</span>
                 </div>
               ) : null}
 
               {schoolNotice ? (
-                <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800">
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-800 bg-emerald-950/60 px-3 py-2.5 text-xs text-emerald-300">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{schoolNotice}</span>
                 </div>
               ) : null}
 
               {schools.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 px-4 py-8 text-center text-xs text-zinc-500">
+                <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/50 px-4 py-8 text-center text-xs text-zinc-400">
                   Pilih wilayah lalu klik &ldquo;Ambil Data Kemendikbud&rdquo;
                   atau &ldquo;Muat dari Google Sheets&rdquo;. Madrasah Kemenag
                   (MI, MTs, MA, RA, MAK) otomatis dikecualikan.
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
                     <span>
                       Menampilkan{" "}
-                      <strong className="font-semibold text-zinc-900 tabular-nums">
+                      <strong className="font-semibold text-zinc-100 tabular-nums">
                         {Math.min((page - 1) * 100 + 1, schools.length)}–
                         {Math.min(page * 100, schools.length)}
                       </strong>{" "}
                       dari{" "}
-                      <strong className="font-semibold text-zinc-900 tabular-nums">
+                      <strong className="font-semibold text-zinc-100 tabular-nums">
                         {schools.length.toLocaleString("id-ID")}
                       </strong>{" "}
                       sekolah{" "}
@@ -1231,11 +1231,11 @@ export function GoogleSheetsPanel({
                           type="button"
                           onClick={() => setPage((p) => Math.max(1, p - 1))}
                           disabled={page <= 1}
-                          className="rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
+                          className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
                         >
                           Sebelumnya
                         </button>
-                        <span className="px-1.5 font-mono text-xs tabular-nums">
+                        <span className="px-1.5 font-mono text-xs text-zinc-300 tabular-nums">
                           Hal {page} / {Math.ceil(schools.length / 100)}
                         </span>
                         <button
@@ -1246,7 +1246,7 @@ export function GoogleSheetsPanel({
                             )
                           }
                           disabled={page * 100 >= schools.length}
-                          className="rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
+                          className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
                         >
                           Berikutnya
                         </button>
@@ -1265,19 +1265,19 @@ export function GoogleSheetsPanel({
                       return (
                         <div
                           key={school.npsn}
-                          className="rounded-xl border border-zinc-200 bg-white p-3"
+                          className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="text-xs font-semibold text-zinc-900">
+                              <div className="text-xs font-semibold text-zinc-100">
                                 {school.namaSekolah}
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
                                 <span className="font-mono tabular-nums">
                                   NPSN: {school.npsn}
                                 </span>
                                 <span>·</span>
-                                <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-medium text-zinc-700">
+                                <span className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-medium text-zinc-200">
                                   {school.jenjang || "—"}
                                 </span>
                                 <span>·</span>
@@ -1292,7 +1292,7 @@ export function GoogleSheetsPanel({
                             </div>
                           </div>
 
-                          <p className="mt-2 text-[11px] text-zinc-600">
+                          <p className="mt-2 text-[11px] text-zinc-400">
                             {school.alamat || "—"}
                             {(school.kecamatan || school.kabupatenKota) &&
                               ` · ${[school.kecamatan, school.kabupatenKota]
@@ -1300,15 +1300,15 @@ export function GoogleSheetsPanel({
                                 .join(", ")}`}
                           </p>
 
-                          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-zinc-100 pt-2">
+                          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-zinc-800 pt-2">
                             <span className="font-mono text-[11px] tabular-nums">
                               {hasCoords ? (
-                                <span className="text-zinc-600">
+                                <span className="text-zinc-300">
                                   {school.lat?.toFixed(4)},{" "}
                                   {school.lng?.toFixed(4)}
                                 </span>
                               ) : (
-                                <span className="text-amber-700">
+                                <span className="text-amber-400">
                                   Belum ada koordinat
                                 </span>
                               )}
@@ -1320,8 +1320,8 @@ export function GoogleSheetsPanel({
                               disabled={isAdding}
                               className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
                                 isAdded
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                  : "border-zinc-900 bg-zinc-900 text-white"
+                                  ? "border-emerald-800 bg-emerald-950/60 text-emerald-300"
+                                  : "border-zinc-100 bg-zinc-100 text-zinc-950 hover:bg-white"
                               }`}
                             >
                               {isAdding ? (
@@ -1340,10 +1340,10 @@ export function GoogleSheetsPanel({
                   </div>
 
                   {/* Tampilan Tabel untuk Desktop (md+) */}
-                  <div className="hidden overflow-x-auto rounded-xl border border-zinc-200 bg-white md:block">
+                  <div className="hidden overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950/40 md:block">
                     <table className="w-full border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-semibold text-zinc-600">
+                        <tr className="border-b border-zinc-800 bg-zinc-900 text-[11px] font-semibold text-zinc-300">
                           <th className="px-3 py-2.5">NPSN</th>
                           <th className="px-3 py-2.5">Nama Sekolah</th>
                           <th className="px-3 py-2.5">Jenjang</th>
@@ -1352,7 +1352,7 @@ export function GoogleSheetsPanel({
                           <th className="px-3 py-2.5 text-right">Aksi</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-100">
+                      <tbody className="divide-y divide-zinc-800">
                         {schools
                           .slice((page - 1) * 100, page * 100)
                           .map((school) => {
@@ -1364,16 +1364,16 @@ export function GoogleSheetsPanel({
                           return (
                             <tr
                               key={school.npsn}
-                              className="hover:bg-zinc-50/70"
+                              className="hover:bg-zinc-800/60"
                             >
-                              <td className="px-3 py-2.5 font-mono text-[11px] text-zinc-700 tabular-nums">
+                              <td className="px-3 py-2.5 font-mono text-[11px] text-zinc-300 tabular-nums">
                                 {school.npsn}
                               </td>
                               <td className="px-3 py-2.5">
-                                <div className="font-semibold text-zinc-900">
+                                <div className="font-semibold text-zinc-100">
                                   {school.namaSekolah}
                                 </div>
-                                <div className="text-[11px] text-zinc-500">
+                                <div className="text-[11px] text-zinc-400">
                                   Status:{" "}
                                   {school.status === "N"
                                     ? "Negeri"
@@ -1383,15 +1383,15 @@ export function GoogleSheetsPanel({
                                 </div>
                               </td>
                               <td className="px-3 py-2.5">
-                                <span className="inline-flex rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-700">
+                                <span className="inline-flex rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-200">
                                   {school.jenjang || "—"}
                                 </span>
                               </td>
-                              <td className="px-3 py-2.5 text-zinc-600">
+                              <td className="px-3 py-2.5 text-zinc-300">
                                 <div className="line-clamp-1">
                                   {school.alamat || "—"}
                                 </div>
-                                <div className="text-[11px] text-zinc-500">
+                                <div className="text-[11px] text-zinc-400">
                                   {[school.kecamatan, school.kabupatenKota]
                                     .filter(Boolean)
                                     .join(" · ")}
@@ -1399,12 +1399,12 @@ export function GoogleSheetsPanel({
                               </td>
                               <td className="px-3 py-2.5 font-mono text-[11px] tabular-nums">
                                 {hasCoords ? (
-                                  <span className="text-zinc-700">
+                                  <span className="text-zinc-300">
                                     {school.lat?.toFixed(4)},{" "}
                                     {school.lng?.toFixed(4)}
                                   </span>
                                 ) : (
-                                  <span className="text-amber-700">
+                                  <span className="text-amber-400">
                                     Belum ada koordinat
                                   </span>
                                 )}
@@ -1416,8 +1416,8 @@ export function GoogleSheetsPanel({
                                   disabled={isAdding}
                                   className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
                                     isAdded
-                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                      : "border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800"
+                                      ? "border-emerald-800 bg-emerald-950/60 text-emerald-300 hover:bg-emerald-900/60"
+                                      : "border-zinc-100 bg-zinc-100 text-zinc-950 hover:bg-white"
                                   }`}
                                 >
                                   {isAdding ? (
@@ -1446,12 +1446,12 @@ export function GoogleSheetsPanel({
             <div className="space-y-4">
               <form
                 onSubmit={handleSaveAppsScriptUrl}
-                className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4"
+                className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4"
               >
                 <div>
                   <label
                     htmlFor="apps-script-url-input"
-                    className="mb-1.5 block text-xs font-semibold text-zinc-900"
+                    className="mb-1.5 block text-xs font-semibold text-zinc-100"
                   >
                     URL Web App Google Apps Script
                   </label>
@@ -1462,11 +1462,11 @@ export function GoogleSheetsPanel({
                       value={urlDraft}
                       onChange={(e) => setUrlDraft(e.target.value)}
                       placeholder="https://script.google.com/macros/s/.../exec"
-                      className="flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                      className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-400 focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-100 bg-zinc-100 px-4 py-2 text-xs font-medium text-zinc-950 transition-colors hover:bg-white"
                     >
                       {urlSavedNotice ? (
                         <>
@@ -1478,10 +1478,10 @@ export function GoogleSheetsPanel({
                       )}
                     </button>
                   </div>
-                  <p className="mt-1.5 text-[11px] text-zinc-500">
+                  <p className="mt-1.5 text-[11px] text-zinc-400">
                     Disimpan aman di browser Anda (localStorage). Proxy server
                     hanya mengizinkan URL{" "}
-                    <code className="rounded bg-zinc-200/70 px-1 py-0.5 text-[10px]">
+                    <code className="rounded bg-zinc-800 px-1 py-0.5 text-[10px] text-zinc-200">
                       https://script.google.com/macros/s/
                     </code>
                     .
@@ -1489,44 +1489,44 @@ export function GoogleSheetsPanel({
                 </div>
               </form>
 
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-3">
-                <h3 className="text-xs font-semibold text-zinc-900">
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/50 p-4 space-y-3">
+                <h3 className="text-xs font-semibold text-zinc-100">
                   Panduan Deploy Google Apps Script (4 Langkah)
                 </h3>
-                <ol className="list-inside list-decimal space-y-1.5 text-xs text-zinc-600">
+                <ol className="list-inside list-decimal space-y-1.5 text-xs text-zinc-300">
                   <li>
                     Buka Google Sheets baru, lalu pilih menu{" "}
-                    <strong className="text-zinc-900">
+                    <strong className="text-zinc-100">
                       Extensions &rarr; Apps Script
                     </strong>
                     .
                   </li>
                   <li>
                     Hapus kode default di{" "}
-                    <code className="rounded bg-zinc-100 px-1 py-0.5 text-[11px]">
+                    <code className="rounded bg-zinc-800 px-1 py-0.5 text-[11px] text-zinc-200">
                       Code.gs
                     </code>{" "}
                     dan tempel seluruh kode di bawah ini, lalu simpan (Ctrl+S).
                   </li>
                   <li>
                     Klik{" "}
-                    <strong className="text-zinc-900">
+                    <strong className="text-zinc-100">
                       Deploy &rarr; New deployment &rarr; Web app
                     </strong>
                     . Set{" "}
-                    <strong className="text-zinc-900">Execute as: Me</strong>{" "}
+                    <strong className="text-zinc-100">Execute as: Me</strong>{" "}
                     dan{" "}
-                    <strong className="text-zinc-900">
+                    <strong className="text-zinc-100">
                       Who has access: Anyone
                     </strong>
                     .
                   </li>
                   <li>
                     Salin URL Web App yang dihasilkan, tempel ke kolom di atas,
-                    lalu klik <strong className="text-zinc-900">Simpan URL</strong>
-                    . Sheet <code className="rounded bg-zinc-100 px-1">Teknisi</code>{" "}
+                    lalu klik <strong className="text-zinc-100">Simpan URL</strong>
+                    . Sheet <code className="rounded bg-zinc-800 px-1 text-zinc-200">Teknisi</code>{" "}
                     dan{" "}
-                    <code className="rounded bg-zinc-100 px-1">
+                    <code className="rounded bg-zinc-800 px-1 text-zinc-200">
                       Sekolah_Kemendikbud
                     </code>{" "}
                     akan dibuat otomatis.

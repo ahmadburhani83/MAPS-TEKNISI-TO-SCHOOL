@@ -136,7 +136,7 @@ export function AddressSearchInput({
         {label ? (
           <label
             htmlFor={inputId}
-            className="text-xs font-medium text-zinc-700"
+            className="text-xs font-medium text-zinc-300"
           >
             {label}
           </label>
@@ -159,7 +159,7 @@ export function AddressSearchInput({
             setSearchError(null);
           }}
           disabled={disabled}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 disabled:opacity-50"
         >
           <SlidersHorizontal className="h-3 w-3" />
           {manualMode ? "Cari Alamat" : "Input Lat/Lng"}
@@ -194,7 +194,7 @@ export function AddressSearchInput({
               placeholder={placeholder}
               disabled={disabled}
               autoComplete="off"
-              className="w-full rounded-lg border border-zinc-200 bg-white py-2 pr-9 pl-9 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors hover:border-zinc-300 focus:border-zinc-900 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-50"
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-2 pr-9 pl-9 text-sm text-zinc-100 placeholder:text-zinc-500 transition-colors hover:border-zinc-600 focus:border-zinc-400 focus:outline-none disabled:cursor-not-allowed disabled:bg-zinc-900"
             />
             {isSearching ? (
               <Loader2 className="absolute right-3 h-4 w-4 animate-spin text-zinc-400" />
@@ -207,7 +207,7 @@ export function AddressSearchInput({
                   setIsOpen(false);
                 }}
                 aria-label="Bersihkan pencarian"
-                className="absolute right-2.5 rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                className="absolute right-2.5 rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -215,42 +215,42 @@ export function AddressSearchInput({
           </div>
 
           {searchError ? (
-            <p className="mt-1 text-xs text-rose-600">{searchError}</p>
+            <p className="mt-1 text-xs text-rose-400">{searchError}</p>
           ) : null}
 
           {isOpen && (results.length > 0 || (!isSearching && query.trim().length >= 3)) ? (
-            <div className="absolute z-30 mt-1.5 max-h-60 w-full overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg">
+            <div className="absolute z-30 mt-1.5 max-h-60 w-full overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-1 shadow-xl">
               {results.length === 0 ? (
-                <div className="px-3 py-2.5 text-xs text-zinc-500">
+                <div className="px-3 py-2.5 text-xs text-zinc-400">
                   Lokasi tidak ditemukan. Coba kata kunci lain atau gunakan
                   input Lat/Lng manual.
                 </div>
               ) : (
-                <ul role="listbox" className="divide-y divide-zinc-100">
+                <ul role="listbox" className="divide-y divide-zinc-800">
                   {results.map((item) => (
                     <li key={item.id}>
                       <button
                         type="button"
                         onClick={() => handleSelectResult(item)}
-                        className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-zinc-50 focus-visible:bg-zinc-100 focus-visible:outline-none"
+                        className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-zinc-800 focus-visible:bg-zinc-800 focus-visible:outline-none"
                       >
                         {item.source === "kemendikbud" ? (
-                          <School className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600" />
+                          <School className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
                         ) : (
-                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
                         )}
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <p className="truncate text-xs font-semibold text-zinc-900">
+                            <p className="truncate text-xs font-semibold text-zinc-100">
                               {item.title}
                             </p>
                             <span
                               className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
                                 item.source === "kemendikbud"
-                                  ? "bg-sky-50 text-sky-700"
+                                  ? "bg-sky-950/80 text-sky-300"
                                   : item.source === "region-fallback"
-                                  ? "bg-amber-50 text-amber-700"
-                                  : "bg-zinc-100 text-zinc-600"
+                                  ? "bg-amber-950/80 text-amber-300"
+                                  : "bg-zinc-800 text-zinc-300"
                               }`}
                             >
                               {item.source === "kemendikbud"
@@ -261,11 +261,11 @@ export function AddressSearchInput({
                             </span>
                           </div>
                           {item.subtitle ? (
-                            <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-600">
+                            <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-400">
                               {item.subtitle}
                             </p>
                           ) : null}
-                          <p className="mt-0.5 font-mono text-[10px] text-zinc-400 tabular-nums">
+                          <p className="mt-0.5 font-mono text-[10px] text-zinc-500 tabular-nums">
                             {item.lat.toFixed(5)}, {item.lng.toFixed(5)}
                           </p>
                         </div>
@@ -278,10 +278,10 @@ export function AddressSearchInput({
           ) : null}
         </div>
       ) : (
-        <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-2.5">
+        <div className="rounded-lg border border-zinc-800 bg-zinc-950/80 p-2.5">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-zinc-600">
+              <label className="mb-1 block text-[11px] font-medium text-zinc-400">
                 Latitude (-90..90)
               </label>
               <input
@@ -291,11 +291,11 @@ export function AddressSearchInput({
                 onChange={(e) => setManualLat(e.target.value)}
                 placeholder="-6.208763"
                 disabled={disabled}
-                className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 font-mono text-xs text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
+                className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 tabular-nums focus:border-zinc-400 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-zinc-600">
+              <label className="mb-1 block text-[11px] font-medium text-zinc-400">
                 Longitude (-180..180)
               </label>
               <input
@@ -305,18 +305,18 @@ export function AddressSearchInput({
                 onChange={(e) => setManualLng(e.target.value)}
                 placeholder="106.845599"
                 disabled={disabled}
-                className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 font-mono text-xs text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none"
+                className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 tabular-nums focus:border-zinc-400 focus:outline-none"
               />
             </div>
           </div>
           {manualError ? (
-            <p className="mt-1.5 text-[11px] text-rose-600">{manualError}</p>
+            <p className="mt-1.5 text-[11px] text-rose-400">{manualError}</p>
           ) : null}
           <button
             type="button"
             onClick={handleApplyManualCoords}
             disabled={disabled}
-            className="mt-2 w-full rounded-md border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
+            className="mt-2 w-full rounded-md border border-zinc-100 bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
           >
             Terapkan Koordinat
           </button>

@@ -34,6 +34,7 @@ import { fetchDrivingRoute } from "@/lib/osrm";
 import {
   buildMultiStopGoogleMapsBatches,
   buildSingleGoogleMapsUrl,
+  buildWazeUrl,
 } from "@/lib/gmaps";
 import {
   APPS_SCRIPT_STORAGE_KEY,
@@ -61,7 +62,7 @@ import {
 const InteractiveMap = dynamic(() => import("@/components/InteractiveMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full min-h-[420px] w-full items-center justify-center bg-zinc-100 text-sm text-zinc-500">
+    <div className="flex h-full min-h-[420px] w-full items-center justify-center bg-zinc-900 text-sm text-zinc-400">
       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
       Memuat peta interaktif...
     </div>
@@ -144,6 +145,7 @@ export function TechnicianDashboard() {
 
   // State pilih kabupaten teknisi di Section 1
   const [selectedTechRegion, setSelectedTechRegion] = useState<string>("ALL");
+  const [isRouteMenuOpen, setIsRouteMenuOpen] = useState(false);
 
   // State geolocation GPS
   const [isLocatingGps, setIsLocatingGps] = useState(false);
@@ -674,20 +676,20 @@ export function TechnicianDashboard() {
     schools.length === 0;
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 lg:h-screen lg:flex-row lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100 lg:h-screen lg:flex-row lg:overflow-hidden">
       {/* Sidebar Kiri: Kontrol Input & Daftar Sekolah */}
-      <aside className="flex w-full shrink-0 flex-col border-b border-zinc-200 bg-white lg:h-full lg:w-[460px] lg:border-r lg:border-b-0 xl:w-[490px]">
+      <aside className="flex w-full shrink-0 flex-col border-b border-zinc-800 bg-zinc-900 lg:h-full lg:w-[460px] lg:border-r lg:border-b-0 xl:w-[490px]">
         {/* Header Workspace */}
-        <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-200 px-4 py-3.5 sm:px-5">
+        <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-800 px-4 py-3.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-900 bg-zinc-900 text-white">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-zinc-100">
               <Route className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold tracking-tight text-zinc-900">
+              <h1 className="truncate text-sm font-semibold tracking-tight text-zinc-100">
                 Maps Teknisi ke Sekolah
               </h1>
-              <p className="truncate text-[11px] text-zinc-500">
+              <p className="truncate text-[11px] text-zinc-400">
                 Pemetaan Rute &amp; Estimasi Perjalanan
               </p>
             </div>
@@ -697,7 +699,7 @@ export function TechnicianDashboard() {
             <button
               type="button"
               onClick={() => openSheetsPanel("schools")}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-900 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-zinc-100 bg-zinc-100 px-2.5 py-1.5 text-xs font-medium text-zinc-950 transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
               title="Buka Google Sheets & Database Sekolah Kemendikbud"
             >
               <Database className="h-3.5 w-3.5 shrink-0" />
@@ -706,10 +708,10 @@ export function TechnicianDashboard() {
             <button
               type="button"
               onClick={loadSampleData}
-              className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
               title="Muat contoh data Jakarta"
             >
-              <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
               Contoh
             </button>
             <button
@@ -721,7 +723,7 @@ export function TechnicianDashboard() {
                 setActiveSchoolId(null);
                 setPickMode("idle");
               }}
-              className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:border-rose-800 hover:bg-rose-950/60 hover:text-rose-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
               title="Hapus semua data sesi ini"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -733,13 +735,13 @@ export function TechnicianDashboard() {
         {/* Konten Scrollable Sidebar */}
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
           {isEmptyState ? (
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3.5">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold text-zinc-900">
+                  <p className="text-xs font-semibold text-zinc-100">
                     Mulai Cepat dengan Data Contoh
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-600">
+                  <p className="mt-0.5 text-xs text-zinc-400">
                     Muat 1 rumah teknisi &amp; 3 sekolah di Jakarta untuk
                     menguji rute &amp; tautan Google Maps secara instan.
                   </p>
@@ -747,7 +749,7 @@ export function TechnicianDashboard() {
                 <button
                   type="button"
                   onClick={loadSampleData}
-                  className="shrink-0 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
+                  className="shrink-0 rounded-lg border border-zinc-100 bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-950 transition-colors hover:bg-white"
                 >
                   Muat Contoh
                 </button>
@@ -760,24 +762,24 @@ export function TechnicianDashboard() {
             <div className="flex items-center justify-between">
               <h2
                 id="section-home-heading"
-                className="flex items-center gap-2 text-xs font-semibold tracking-wider text-zinc-500 uppercase"
+                className="flex items-center gap-2 text-xs font-semibold tracking-wider text-zinc-400 uppercase"
               >
-                <Home className="h-3.5 w-3.5 text-zinc-700" />
+                <Home className="h-3.5 w-3.5 text-zinc-300" />
                 1. Data Teknisi &amp; Lokasi Rumah
               </h2>
               {homeLocation ? (
-                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-800 bg-emerald-950/60 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
                   <CheckCircle2 className="h-3 w-3" />
                   Titik Awal Siap
                 </span>
               ) : null}
             </div>
 
-            <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-3.5">
+            <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/90 p-3.5">
               <div>
                 <label
                   htmlFor="tech-region-select"
-                  className="mb-1.5 block text-xs font-medium text-zinc-700"
+                  className="mb-1.5 block text-xs font-medium text-zinc-300"
                 >
                   Kabupaten / Kota Teknisi
                 </label>
@@ -789,7 +791,7 @@ export function TechnicianDashboard() {
                     setIsTechDropdownOpen(true);
                     void fetchTechniciansForDropdown(false);
                   }}
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-zinc-400 focus:outline-none"
                 >
                   <option value="ALL">Semua Kabupaten / Kota</option>
                   {EAST_JAVA_REGIONS.map((region) => (
@@ -804,7 +806,7 @@ export function TechnicianDashboard() {
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label
                     htmlFor="technician-name"
-                    className="block text-xs font-medium text-zinc-700"
+                    className="block text-xs font-medium text-zinc-300"
                   >
                     Nama Teknisi
                   </label>
@@ -814,7 +816,7 @@ export function TechnicianDashboard() {
                       setIsTechDropdownOpen((prev) => !prev);
                       void fetchTechniciansForDropdown(true);
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 hover:text-zinc-900"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-100"
                   >
                     <Users className="h-3 w-3" />
                     List Teknisi
@@ -839,37 +841,37 @@ export function TechnicianDashboard() {
                   placeholder="Contoh: Budi Santoso (atau klik untuk pilih)"
                   maxLength={100}
                   autoComplete="off"
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 transition-colors hover:border-zinc-300 focus:border-zinc-900 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 transition-colors hover:border-zinc-600 focus:border-zinc-400 focus:outline-none"
                 />
 
                 {isTechDropdownOpen ? (
-                  <div className="absolute z-30 mt-1.5 max-h-56 w-full overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg">
+                  <div className="absolute z-30 mt-1.5 max-h-56 w-full overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-1 shadow-xl">
                     {isLoadingTechDropdown ? (
-                      <div className="flex items-center gap-2 px-3 py-2.5 text-xs text-zinc-500">
+                      <div className="flex items-center gap-2 px-3 py-2.5 text-xs text-zinc-400">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         Memuat daftar teknisi dari Google Sheets...
                       </div>
                     ) : techDropdownError ? (
-                      <div className="px-3 py-2.5 text-xs text-rose-600">
+                      <div className="px-3 py-2.5 text-xs text-rose-400">
                         {techDropdownError}
                       </div>
                     ) : savedTechList.length === 0 ? (
-                      <div className="px-3 py-2.5 text-xs text-zinc-500">
+                      <div className="px-3 py-2.5 text-xs text-zinc-400">
                         Belum ada teknisi tersimpan di Google Sheets.
                       </div>
                     ) : (
                       <div>
-                        <div className="flex items-center justify-between border-b border-zinc-100 px-2.5 py-1.5 text-[10px] text-zinc-500">
+                        <div className="flex items-center justify-between border-b border-zinc-800 px-2.5 py-1.5 text-[10px] text-zinc-400">
                           <span>{savedTechList.length} teknisi (Cache Lokal)</span>
                           <button
                             type="button"
                             onClick={() => void fetchTechniciansForDropdown(true)}
-                            className="font-medium text-zinc-700 hover:text-zinc-900"
+                            className="font-medium text-zinc-300 hover:text-white"
                           >
                             Sync Sheets
                           </button>
                         </div>
-                        <ul className="divide-y divide-zinc-100">
+                        <ul className="divide-y divide-zinc-800">
                           {savedTechList
                             .filter((t) => {
                               if (selectedTechRegion !== "ALL") {
@@ -908,14 +910,14 @@ export function TechnicianDashboard() {
                                     handleUseTechnicianFromSheets(tech);
                                     setIsTechDropdownOpen(false);
                                   }}
-                                  className="flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-zinc-50"
+                                  className="flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-zinc-800"
                                 >
-                                  <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                  <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
                                   <div className="min-w-0 flex-1">
-                                    <p className="truncate text-xs font-semibold text-zinc-900">
+                                    <p className="truncate text-xs font-semibold text-zinc-100">
                                       {tech.technicianName}
                                     </p>
-                                    <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
+                                    <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-400">
                                       {tech.address || "Alamat belum diisi"}
                                     </p>
                                   </div>
@@ -930,7 +932,7 @@ export function TechnicianDashboard() {
 
                 {state.home.technicianName.trim().length > 0 &&
                 state.home.technicianName.trim().length < 2 ? (
-                  <p className="mt-1 text-[11px] text-amber-600">
+                  <p className="mt-1 text-[11px] text-amber-400">
                     Nama teknisi minimal 2 karakter.
                   </p>
                 ) : null}
@@ -948,12 +950,12 @@ export function TechnicianDashboard() {
                   type="button"
                   onClick={handleUseCurrentLocation}
                   disabled={isLocatingGps}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 disabled:opacity-50"
                 >
                   {isLocatingGps ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Navigation className="h-3.5 w-3.5 text-emerald-600" />
+                    <Navigation className="h-3.5 w-3.5 text-emerald-400" />
                   )}
                   Lokasi Saat Ini
                 </button>
@@ -963,10 +965,10 @@ export function TechnicianDashboard() {
                   onClick={() =>
                     setPickMode((prev) => (prev === "home" ? "idle" : "home"))
                   }
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 ${
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 ${
                     pickMode === "home"
-                      ? "border-zinc-900 bg-zinc-900 text-white"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100"
+                      ? "border-emerald-500 bg-emerald-600 text-white"
+                      : "border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
                   }`}
                 >
                   <Crosshair className="h-3.5 w-3.5" />
@@ -975,34 +977,34 @@ export function TechnicianDashboard() {
               </div>
 
               {gpsError ? (
-                <p className="text-xs text-rose-600">{gpsError}</p>
+                <p className="text-xs text-rose-400">{gpsError}</p>
               ) : null}
 
               {homeLocation ? (
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-xs">
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-zinc-700">
+                    <span className="font-medium text-zinc-300">
                       Koordinat Rumah Aktif
                     </span>
-                    <span className="font-mono text-[11px] text-zinc-600 tabular-nums">
+                    <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
                       {homeLocation.lat.toFixed(5)},{" "}
                       {homeLocation.lng.toFixed(5)}
                     </span>
                   </div>
                   {homeLocation.address ? (
-                    <p className="mt-1 line-clamp-2 text-[11px] text-zinc-500">
+                    <p className="mt-1 line-clamp-2 text-[11px] text-zinc-400">
                       {homeLocation.address}
                     </p>
                   ) : null}
                 </div>
               ) : null}
 
-              <div className="flex items-center gap-2 border-t border-zinc-100 pt-2.5">
+              <div className="flex items-center gap-2 border-t border-zinc-800 pt-2.5">
                 <button
                   type="button"
                   onClick={handleSaveTechnicianToSheets}
                   disabled={isSavingTechToSheets}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 disabled:opacity-50"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-100 bg-zinc-100 px-3 py-2 text-xs font-medium text-zinc-950 transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 disabled:opacity-50"
                 >
                   {isSavingTechToSheets ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1014,7 +1016,7 @@ export function TechnicianDashboard() {
                 <button
                   type="button"
                   onClick={() => openSheetsPanel("technicians")}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
                 >
                   Muat Teknisi
                 </button>
@@ -1024,8 +1026,8 @@ export function TechnicianDashboard() {
                 <p
                   className={`text-xs ${
                     techSheetsMessage.type === "success"
-                      ? "text-emerald-700"
-                      : "text-rose-600"
+                      ? "text-emerald-400"
+                      : "text-rose-400"
                   }`}
                 >
                   {techSheetsMessage.text}
@@ -1042,14 +1044,14 @@ export function TechnicianDashboard() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2
                 id="section-schools-heading"
-                className="flex items-center gap-2 text-xs font-semibold tracking-wider text-zinc-500 uppercase"
+                className="flex items-center gap-2 text-xs font-semibold tracking-wider text-zinc-400 uppercase"
               >
-                <School className="h-3.5 w-3.5 text-zinc-700" />
+                <School className="h-3.5 w-3.5 text-zinc-300" />
                 2. Daftar Sekolah Tujuan ({schools.length})
               </h2>
               <div className="flex items-center gap-2">
                 {isCalculatingRoutes ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400">
                     <Loader2 className="h-3 w-3 animate-spin" />
                     Menghitung rute...
                   </span>
@@ -1057,7 +1059,7 @@ export function TechnicianDashboard() {
                 <button
                   type="button"
                   onClick={() => openSheetsPanel("schools")}
-                  className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 hover:text-zinc-900"
+                  className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-zinc-700 hover:text-white"
                 >
                   <Database className="h-3 w-3" />
                   Kelola DB Sekolah
@@ -1066,12 +1068,12 @@ export function TechnicianDashboard() {
             </div>
 
             {/* Pilih Kabupaten dulu -> Sekolah dari Cache / Google Sheets */}
-            <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-white p-3.5">
+            <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/90 p-3.5">
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label
                     htmlFor="school-region-select"
-                    className="block text-xs font-medium text-zinc-700"
+                    className="block text-xs font-medium text-zinc-300"
                   >
                     Pilih Kabupaten / Kota Sekolah (Google Sheets)
                   </label>
@@ -1082,7 +1084,7 @@ export function TechnicianDashboard() {
                         void loadRegionSchools(selectedSchoolRegion, true)
                       }
                       disabled={isLoadingRegionSchools}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 hover:text-zinc-900 disabled:opacity-50"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 hover:text-zinc-100 disabled:opacity-50"
                       title="Muat ulang dari Google Sheets jika diperlukan"
                     >
                       <RefreshCw
@@ -1103,7 +1105,7 @@ export function TechnicianDashboard() {
                     setRegionSchoolQuery("");
                     void loadRegionSchools(nextCode, false);
                   }}
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-zinc-400 focus:outline-none"
                 >
                   <option value="">-- Pilih Kabupaten / Kota --</option>
                   {EAST_JAVA_REGIONS.map((region) => (
@@ -1117,21 +1119,21 @@ export function TechnicianDashboard() {
               {selectedSchoolRegion ? (
                 <div className="space-y-2">
                   {isLoadingRegionSchools ? (
-                    <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs text-zinc-600">
+                    <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs text-zinc-400">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       Memuat daftar sekolah pertama kali dari Google Sheets...
                     </div>
                   ) : regionSchoolsError ? (
-                    <p className="text-xs text-rose-600">{regionSchoolsError}</p>
+                    <p className="text-xs text-rose-400">{regionSchoolsError}</p>
                   ) : regionSchools.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50 px-3 py-2.5 text-[11px] text-zinc-500">
+                    <div className="rounded-lg border border-dashed border-zinc-700 bg-zinc-950/60 px-3 py-2.5 text-[11px] text-zinc-400">
                       Belum ada data sekolah tersimpan di Google Sheets untuk
-                      wilayah ini. Klik <strong>Kelola DB Sekolah</strong> untuk
+                      wilayah ini. Klik <strong className="text-zinc-200">Kelola DB Sekolah</strong> untuk
                       mengambil &amp; menyimpan data Kemendikbud.
                     </div>
                   ) : (
                     <>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
                         <span>
                           {regionSchools.length.toLocaleString("id-ID")} sekolah{" "}
                           {regionSchoolsSource === "cache"
@@ -1144,9 +1146,9 @@ export function TechnicianDashboard() {
                         value={regionSchoolQuery}
                         onChange={(e) => setRegionSchoolQuery(e.target.value)}
                         placeholder="Ketik untuk saring nama sekolah / jenjang / kecamatan..."
-                        className="w-full rounded-lg border border-zinc-200 bg-zinc-50/70 px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:bg-white focus:outline-none"
+                        className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-400 focus:outline-none"
                       />
-                      <div className="max-h-48 overflow-y-auto rounded-lg border border-zinc-200 divide-y divide-zinc-100">
+                      <div className="max-h-48 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950/70 divide-y divide-zinc-800">
                         {regionSchools
                           .filter((s) => {
                             const q = regionSchoolQuery.trim().toLowerCase();
@@ -1165,17 +1167,17 @@ export function TechnicianDashboard() {
                               type="button"
                               disabled={addingSchoolNpsn === s.npsn}
                               onClick={() => void handleSelectRegionSchool(s)}
-                              className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-zinc-50 disabled:opacity-50"
+                              className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-zinc-800 disabled:opacity-50"
                             >
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-medium text-zinc-900">
+                                <p className="truncate text-xs font-medium text-zinc-100">
                                   {s.namaSekolah}
                                 </p>
-                                <p className="truncate text-[10px] text-zinc-500">
+                                <p className="truncate text-[10px] text-zinc-400">
                                   {s.jenjang} · {s.kecamatan || s.alamat}
                                 </p>
                               </div>
-                              <span className="shrink-0 rounded border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-medium text-zinc-700">
+                              <span className="shrink-0 rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-200">
                                 {addingSchoolNpsn === s.npsn ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
                                 ) : (
@@ -1194,7 +1196,7 @@ export function TechnicianDashboard() {
             {/* Form Tambah Lokasi Sekolah Manual / Pencarian / Peta */}
             <form
               onSubmit={handleAddSchoolSubmit}
-              className="space-y-3 rounded-xl border border-zinc-200 bg-white p-3.5"
+              className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/90 p-3.5"
             >
               <AddressSearchInput
                 label="Lokasi Sekolah"
@@ -1220,8 +1222,8 @@ export function TechnicianDashboard() {
                   }
                   className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                     pickMode === "school"
-                      ? "border-zinc-900 bg-zinc-900 text-white"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100"
+                      ? "border-emerald-500 bg-emerald-600 text-white"
+                      : "border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
                   }`}
                 >
                   <Crosshair className="h-3.5 w-3.5" />
@@ -1230,7 +1232,7 @@ export function TechnicianDashboard() {
 
                 <button
                   type="submit"
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-100 bg-zinc-100 px-3 py-2 text-xs font-medium text-zinc-950 transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Tambah Sekolah
@@ -1238,7 +1240,7 @@ export function TechnicianDashboard() {
               </div>
 
               {pendingSchoolPoint ? (
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[11px] text-emerald-800">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-800 bg-emerald-950/60 px-2.5 py-1.5 text-[11px] text-emerald-300">
                   <span className="truncate">
                     Titik siap:{" "}
                     {pendingSchoolPoint.address ||
@@ -1254,13 +1256,13 @@ export function TechnicianDashboard() {
               ) : null}
 
               {schoolFormError ? (
-                <p className="text-xs text-rose-600">{schoolFormError}</p>
+                <p className="text-xs text-rose-400">{schoolFormError}</p>
               ) : null}
             </form>
 
             {/* Peringatan informatif jika baru 1 sekolah */}
             {schools.length === 1 ? (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800">
+              <div className="flex items-start gap-2 rounded-lg border border-amber-800 bg-amber-950/60 px-3 py-2 text-xs text-amber-300">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
                   Tambahkan minimal 1 sekolah lagi untuk membandingkan &amp;
@@ -1271,7 +1273,7 @@ export function TechnicianDashboard() {
 
             {/* Daftar Kartu Sekolah */}
             {schools.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50/50 px-4 py-6 text-center text-xs text-zinc-500">
+              <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/50 px-4 py-6 text-center text-xs text-zinc-400">
                 Belum ada sekolah tujuan. Tambahkan sekolah di atas atau muat
                 contoh data Jakarta.
               </div>
@@ -1291,20 +1293,20 @@ export function TechnicianDashboard() {
                       onClick={() => setActiveSchoolId(school.id)}
                       className={`rounded-xl border p-3.5 transition-colors ${
                         isActive
-                          ? "border-zinc-900 bg-zinc-50/70"
-                          : "border-zinc-200 bg-white hover:border-zinc-300"
+                          ? "border-zinc-400 bg-zinc-800/70"
+                          : "border-zinc-800 bg-zinc-950/60 hover:border-zinc-700"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 items-start gap-2.5">
-                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white tabular-nums">
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-950 tabular-nums">
                             {school.order}
                           </span>
                           <div className="min-w-0">
-                            <h3 className="truncate text-sm font-semibold text-zinc-900">
+                            <h3 className="truncate text-sm font-semibold text-zinc-100">
                               {school.name}
                             </h3>
-                            <p className="mt-0.5 line-clamp-1 text-xs text-zinc-500">
+                            <p className="mt-0.5 line-clamp-1 text-xs text-zinc-400">
                               {school.location.address ||
                                 `${school.location.lat.toFixed(
                                   5
@@ -1322,7 +1324,7 @@ export function TechnicianDashboard() {
                             onClick={() => moveSchool(school.id, "up")}
                             disabled={index === 0}
                             aria-label={`Naikkan urutan ${school.name}`}
-                            className="rounded-md border border-zinc-200 bg-white p-1 text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-35"
+                            className="rounded-md border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 transition-colors hover:bg-zinc-700 disabled:opacity-35"
                           >
                             <ArrowUp className="h-3.5 w-3.5" />
                           </button>
@@ -1331,7 +1333,7 @@ export function TechnicianDashboard() {
                             onClick={() => moveSchool(school.id, "down")}
                             disabled={index === schools.length - 1}
                             aria-label={`Turunkan urutan ${school.name}`}
-                            className="rounded-md border border-zinc-200 bg-white p-1 text-zinc-600 transition-colors hover:bg-zinc-100 disabled:opacity-35"
+                            className="rounded-md border border-zinc-700 bg-zinc-800 p-1 text-zinc-300 transition-colors hover:bg-zinc-700 disabled:opacity-35"
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
@@ -1344,7 +1346,7 @@ export function TechnicianDashboard() {
                               }
                             }}
                             aria-label={`Hapus ${school.name}`}
-                            className="rounded-md border border-zinc-200 bg-white p-1 text-zinc-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                            className="rounded-md border border-zinc-700 bg-zinc-800 p-1 text-zinc-400 transition-colors hover:border-rose-800 hover:bg-rose-950/60 hover:text-rose-300"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1352,23 +1354,23 @@ export function TechnicianDashboard() {
                       </div>
 
                       {/* Metrik Jarak & Waktu Tempuh */}
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-2.5">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-2.5">
                         {homeLocation ? (
                           metrics ? (
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-xs font-medium text-zinc-800 tabular-nums">
-                                <MapPin className="h-3 w-3 text-zinc-500" />
+                              <span className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs font-medium text-zinc-200 tabular-nums">
+                                <MapPin className="h-3 w-3 text-zinc-400" />
                                 {formatDistanceKm(metrics.distanceKm)}
                               </span>
-                              <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-xs font-medium text-zinc-800 tabular-nums">
-                                <Clock className="h-3 w-3 text-zinc-500" />
+                              <span className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-xs font-medium text-zinc-200 tabular-nums">
+                                <Clock className="h-3 w-3 text-zinc-400" />
                                 {formatDurationMinutes(metrics.durationMinutes)}
                               </span>
                               <span
                                 className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
                                   metrics.source === "osrm"
-                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                    : "border-amber-200 bg-amber-50 text-amber-700"
+                                    ? "border-emerald-800 bg-emerald-950/60 text-emerald-300"
+                                    : "border-amber-800 bg-amber-950/60 text-amber-300"
                                 }`}
                               >
                                 {metrics.source === "osrm"
@@ -1382,22 +1384,35 @@ export function TechnicianDashboard() {
                             </span>
                           )
                         ) : (
-                          <span className="text-xs text-amber-600">
+                          <span className="text-xs text-amber-400">
                             Tentukan lokasi rumah untuk menghitung jarak
                           </span>
                         )}
 
                         {singleUrl ? (
-                          <a
-                            href={singleUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <div
+                            className="flex items-center gap-1.5"
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 transition-colors hover:border-zinc-900 hover:bg-zinc-900 hover:text-white"
                           >
-                            Buka di Google Maps
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                            <a
+                              href={singleUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:border-zinc-100 hover:bg-zinc-100 hover:text-zinc-950"
+                            >
+                              Google Maps
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                            <a
+                              href={buildWazeUrl(school.location)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-md border border-sky-700 bg-sky-950/70 px-2 py-1 text-[11px] font-medium text-sky-300 transition-colors hover:bg-sky-600 hover:text-white"
+                            >
+                              Waze
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
                         ) : null}
                       </div>
                     </li>
@@ -1414,30 +1429,30 @@ export function TechnicianDashboard() {
           >
             <h2
               id="section-summary-heading"
-              className="text-xs font-semibold tracking-wider text-zinc-500 uppercase"
+              className="text-xs font-semibold tracking-wider text-zinc-400 uppercase"
             >
               3. Ringkasan &amp; Navigasi Multi-Stop
             </h2>
 
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-4 space-y-3">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-3">
               <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-lg border border-zinc-200 bg-white p-2.5">
-                  <div className="text-[11px] text-zinc-500">Sekolah</div>
-                  <div className="mt-0.5 text-base font-semibold text-zinc-900 tabular-nums">
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
+                  <div className="text-[11px] text-zinc-400">Sekolah</div>
+                  <div className="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">
                     {summary.totalSchools}
                   </div>
                 </div>
-                <div className="rounded-lg border border-zinc-200 bg-white p-2.5">
-                  <div className="text-[11px] text-zinc-500">Total Jarak</div>
-                  <div className="mt-0.5 text-base font-semibold text-zinc-900 tabular-nums">
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
+                  <div className="text-[11px] text-zinc-400">Total Jarak</div>
+                  <div className="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">
                     {homeLocation
                       ? formatDistanceKm(summary.totalDistanceKm)
                       : "—"}
                   </div>
                 </div>
-                <div className="rounded-lg border border-zinc-200 bg-white p-2.5">
-                  <div className="text-[11px] text-zinc-500">Total Waktu</div>
-                  <div className="mt-0.5 text-base font-semibold text-zinc-900 tabular-nums">
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-2.5">
+                  <div className="text-[11px] text-zinc-400">Total Waktu</div>
+                  <div className="mt-0.5 text-base font-semibold text-zinc-100 tabular-nums">
                     {homeLocation
                       ? formatDurationMinutes(summary.totalDurationMinutes)
                       : "—"}
@@ -1446,7 +1461,7 @@ export function TechnicianDashboard() {
               </div>
 
               {summary.offlineCount > 0 ? (
-                <p className="text-[11px] text-amber-700">
+                <p className="text-[11px] text-amber-400">
                   {summary.offlineCount} rute menggunakan Estimasi Offline
                   (Haversine 1.3x @ 35 km/jam).
                 </p>
@@ -1456,43 +1471,80 @@ export function TechnicianDashboard() {
                 <button
                   type="button"
                   disabled
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-zinc-100 px-4 py-2.5 text-xs font-medium text-zinc-400 cursor-not-allowed"
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-xs font-medium text-zinc-600 cursor-not-allowed"
                 >
-                  Lengkapi Rumah &amp; Sekolah untuk Buka Google Maps
+                  Lengkapi Rumah &amp; Sekolah untuk Buka Rute
                 </button>
-              ) : gmapsBatches.length === 1 ? (
-                <a
-                  href={gmapsBatches[0].url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-900 bg-zinc-900 px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
-                >
-                  Buka Rute Semua Sekolah di Google Maps
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
               ) : (
-                <div className="space-y-2">
-                  <p className="text-[11px] text-zinc-600">
-                    Google Maps membatasi maksimal 10 tujuan per URL. Rute
-                    dipecah otomatis menjadi {gmapsBatches.length} batch:
-                  </p>
-                  <div className="grid gap-2">
-                    {gmapsBatches.map((batch) => (
-                      <a
-                        key={batch.batchIndex}
-                        href={batch.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex w-full items-center justify-between rounded-lg border border-zinc-900 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800"
-                      >
-                        <span>
-                          Batch {batch.batchIndex}: {batch.label} ({batch.count}{" "}
-                          tujuan)
-                        </span>
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    ))}
-                  </div>
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsRouteMenuOpen((prev) => !prev)}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-100 bg-zinc-100 px-4 py-2.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    Buka Rute
+                  </button>
+
+                  {isRouteMenuOpen ? (
+                    <div className="space-y-2.5 rounded-lg border border-zinc-800 bg-zinc-900/90 p-3">
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-medium text-zinc-400">
+                          Google Maps (Rute Semua Sekolah)
+                        </p>
+                        {gmapsBatches.length === 1 ? (
+                          <a
+                            href={gmapsBatches[0].url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex w-full items-center justify-between rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-zinc-700"
+                          >
+                            <span>Buka di Google Maps ({schools.length} sekolah)</span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        ) : (
+                          <div className="grid gap-1.5">
+                            {gmapsBatches.map((batch) => (
+                              <a
+                                key={batch.batchIndex}
+                                href={batch.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex w-full items-center justify-between rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-zinc-700"
+                              >
+                                <span>
+                                  Google Maps Batch {batch.batchIndex}: {batch.label} ({batch.count} tujuan)
+                                </span>
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 border-t border-zinc-800 pt-2.5">
+                        <p className="text-[11px] font-medium text-sky-400">
+                          Aplikasi Waze (Navigasi per Sekolah)
+                        </p>
+                        <div className="grid gap-1.5">
+                          {schools.map((school) => (
+                            <a
+                              key={school.id}
+                              href={buildWazeUrl(school.location)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex w-full items-center justify-between rounded-lg border border-sky-800 bg-sky-950/60 px-3 py-2 text-xs font-medium text-sky-200 transition-colors hover:bg-sky-700 hover:text-white"
+                            >
+                              <span className="truncate">
+                                Waze #{school.order}: {school.name}
+                              </span>
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               )}
             </div>
@@ -1500,25 +1552,25 @@ export function TechnicianDashboard() {
         </div>
 
         {/* Footer Legal & Privacy Trio */}
-        <footer className="border-t border-zinc-200 bg-zinc-50/70 px-5 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+        <footer className="border-t border-zinc-800 bg-zinc-950/70 px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
             <span>Penyimpanan Lokal (Browser)</span>
             <nav aria-label="Tautan Legal" className="flex items-center gap-3">
               <Link
                 href="/privacy"
-                className="hover:text-zinc-900 hover:underline"
+                className="hover:text-zinc-100 hover:underline"
               >
                 Kebijakan Privasi
               </Link>
               <Link
                 href="/terms"
-                className="hover:text-zinc-900 hover:underline"
+                className="hover:text-zinc-100 hover:underline"
               >
                 Syarat &amp; Ketentuan
               </Link>
               <Link
                 href="/delete-account"
-                className="hover:text-rose-700 hover:underline"
+                className="hover:text-rose-400 hover:underline"
               >
                 Hapus Data
               </Link>

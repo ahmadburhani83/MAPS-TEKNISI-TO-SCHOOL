@@ -52,46 +52,46 @@ export default function DeleteAccountPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50 px-4 py-10 text-zinc-900 sm:px-6">
-      <div className="mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 sm:p-8">
+    <div className="min-h-screen bg-zinc-950 px-4 py-10 text-zinc-100 sm:px-6">
+      <div className="mx-auto max-w-xl rounded-2xl border border-zinc-800 bg-zinc-900 p-6 sm:p-8">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Kembali ke Peta
         </Link>
 
         <div className="mt-6 flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50">
-            <Trash2 className="h-5 w-5 text-rose-600" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-800 bg-rose-950/60">
+            <Trash2 className="h-5 w-5 text-rose-400" />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-zinc-900">
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
               Hapus Data Pengguna
             </h1>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-400">
               Penghapusan permanen data lokal browser (UU PDP &amp; GDPR Art. 17)
             </p>
           </div>
         </div>
 
-        <p className="mt-5 text-sm leading-relaxed text-zinc-700">
+        <p className="mt-5 text-sm leading-relaxed text-zinc-300">
           Tindakan ini akan menghapus seluruh data nama teknisi, koordinat rumah,
           dan daftar sekolah tujuan yang tersimpan di{" "}
-          <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs">
+          <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-xs text-zinc-200">
             {STORAGE_KEY}
           </code>{" "}
           pada browser Anda serta mencatat konfirmasi penghapusan.
         </p>
 
         {receipt ? (
-          <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-            <div className="flex items-center gap-2 font-semibold">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          <div className="mt-6 rounded-xl border border-emerald-800 bg-emerald-950/60 p-4 text-sm text-emerald-200">
+            <div className="flex items-center gap-2 font-semibold text-emerald-300">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
               Seluruh Data Lokal Berhasil Dihapus
             </div>
-            <dl className="mt-2 space-y-1 text-xs text-emerald-800">
+            <dl className="mt-2 space-y-1 text-xs text-emerald-300/90">
               <div>
                 <dt className="inline font-medium">Cakupan:</dt>{" "}
                 <dd className="inline font-mono">{receipt.scope}</dd>
@@ -105,7 +105,7 @@ export default function DeleteAccountPage() {
             </dl>
             <Link
               href="/"
-              className="mt-4 inline-flex items-center rounded-lg border border-emerald-700 bg-emerald-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+              className="mt-4 inline-flex items-center rounded-lg border border-emerald-600 bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
             >
               Mulai Sesi Baru
             </Link>
@@ -113,7 +113,7 @@ export default function DeleteAccountPage() {
         ) : (
           <div className="mt-6 space-y-3">
             {error ? (
-              <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              <p className="rounded-lg border border-rose-800 bg-rose-950/60 px-3 py-2 text-xs text-rose-300">
                 {error}
               </p>
             ) : null}
@@ -121,7 +121,7 @@ export default function DeleteAccountPage() {
               type="button"
               onClick={handleDeleteData}
               disabled={isDeleting}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-rose-600 bg-rose-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-rose-600 bg-rose-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-rose-500 disabled:opacity-50"
             >
               {isDeleting ? (
                 <>

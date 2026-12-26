@@ -10,7 +10,7 @@ import type {
   SchoolDestination,
 } from "@/types/maps";
 import { formatDistanceKm, formatDurationMinutes } from "@/lib/geo";
-import { buildSingleGoogleMapsUrl } from "@/lib/gmaps";
+import { buildSingleGoogleMapsUrl, buildWazeUrl } from "@/lib/gmaps";
 
 interface InteractiveMapProps {
   technicianName: string;
@@ -262,14 +262,14 @@ export default function InteractiveMap({
       });
 
       homeMarker.bindPopup(`
-        <div style="min-width: 200px; font-family: var(--font-geist-sans), system-ui, sans-serif;">
-          <div style="font-size: 11px; font-weight: 600; color: #059669; text-transform: uppercase; letter-spacing: 0.04em;">
+        <div style="min-width: 200px; font-family: var(--font-geist-sans), system-ui, sans-serif; color: #f4f4f5;">
+          <div style="font-size: 11px; font-weight: 600; color: #34d399; text-transform: uppercase; letter-spacing: 0.04em;">
             Titik Awal • Rumah Teknisi
           </div>
-          <div style="margin-top: 2px; font-size: 14px; font-weight: 600; color: #09090b;">
+          <div style="margin-top: 2px; font-size: 14px; font-weight: 600; color: #f4f4f5;">
             ${safeTechName}
           </div>
-          <div style="margin-top: 4px; font-size: 12px; color: #52525b; line-height: 1.4;">
+          <div style="margin-top: 4px; font-size: 12px; color: #a1a1aa; line-height: 1.4;">
             ${safeAddress}
           </div>
         </div>
@@ -300,22 +300,22 @@ export default function InteractiveMap({
 
       const metricsHtml = metrics
         ? `
-          <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e4e4e7; display: flex; justify-content: space-between; gap: 12px; font-size: 12px;">
+          <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #27272a; display: flex; justify-content: space-between; gap: 12px; font-size: 12px;">
             <div>
-              <span style="color: #71717a;">Jarak:</span>
-              <strong style="color: #09090b; font-variant-numeric: tabular-nums;">${escapeHtml(
+              <span style="color: #a1a1aa;">Jarak:</span>
+              <strong style="color: #f4f4f5; font-variant-numeric: tabular-nums;">${escapeHtml(
                 formatDistanceKm(metrics.distanceKm)
               )}</strong>
             </div>
             <div>
-              <span style="color: #71717a;">Estimasi:</span>
-              <strong style="color: #09090b; font-variant-numeric: tabular-nums;">${escapeHtml(
+              <span style="color: #a1a1aa;">Estimasi:</span>
+              <strong style="color: #f4f4f5; font-variant-numeric: tabular-nums;">${escapeHtml(
                 formatDurationMinutes(metrics.durationMinutes)
               )}</strong>
             </div>
           </div>
           <div style="margin-top: 4px; font-size: 11px; color: ${
-            metrics.source === "osrm" ? "#059669" : "#d97706"
+            metrics.source === "osrm" ? "#34d399" : "#fbbf24"
           }; font-weight: 500;">
             ${
               metrics.source === "osrm"
@@ -328,41 +328,62 @@ export default function InteractiveMap({
 
       const gmapsHtml = homeLocation
         ? `
-          <a
-            href="${escapeHtml(
-              buildSingleGoogleMapsUrl(homeLocation, school.location)
-            )}"
-            target="_blank"
-            rel="noopener noreferrer"
-            style="
-              display: inline-flex;
-              align-items: center;
-              justify-content: center;
-              margin-top: 10px;
-              width: 100%;
-              padding: 6px 10px;
-              border-radius: 6px;
-              background: #09090b;
-              color: #ffffff;
-              font-size: 12px;
-              font-weight: 500;
-              text-decoration: none;
-            "
-          >
-            Buka di Google Maps ↗
-          </a>
+          <div style="display: flex; gap: 6px; margin-top: 10px;">
+            <a
+              href="${escapeHtml(
+                buildSingleGoogleMapsUrl(homeLocation, school.location)
+              )}"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="
+                flex: 1;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 6px 8px;
+                border-radius: 6px;
+                background: #f4f4f5;
+                color: #09090b;
+                font-size: 11px;
+                font-weight: 600;
+                text-decoration: none;
+              "
+            >
+              Google Maps ↗
+            </a>
+            <a
+              href="${escapeHtml(buildWazeUrl(school.location))}"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="
+                flex: 1;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 6px 8px;
+                border-radius: 6px;
+                background: #0284c7;
+                color: #ffffff;
+                font-size: 11px;
+                font-weight: 600;
+                text-decoration: none;
+              "
+            >
+              Waze ↗
+            </a>
+          </div>
         `
         : "";
 
       schoolMarker.bindPopup(`
-        <div style="min-width: 220px; font-family: var(--font-geist-sans), system-ui, sans-serif;">
+        <div style="min-width: 220px; font-family: var(--font-geist-sans), system-ui, sans-serif; color: #f4f4f5;">
           <div style="font-size: 11px; font-weight: 600; color: ${color}; text-transform: uppercase; letter-spacing: 0.04em;">
             Sekolah #${school.order}
           </div>
-          <div style="margin-top: 2px; font-size: 14px; font-weight: 600; color: #09090b;">
+          <div style="margin-top: 2px; font-size: 14px; font-weight: 600; color: #f4f4f5;">
             ${safeName}
           </div>
-          <div style="margin-top: 4px; font-size: 12px; color: #52525b; line-height: 1.4;">
+          <div style="margin-top: 4px; font-size: 12px; color: #a1a1aa; line-height: 1.4;">
             ${safeAddress}
           </div>
           ${metricsHtml}
@@ -388,7 +409,7 @@ export default function InteractiveMap({
   }, [fitAllBounds]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-zinc-100">
+    <div className="relative h-full w-full overflow-hidden bg-zinc-900">
       <div
         ref={containerRef}
         className={`h-full w-full ${
@@ -401,15 +422,15 @@ export default function InteractiveMap({
         type="button"
         onClick={fitAllBounds}
         title="Sesuaikan tampilan peta ke semua titik"
-        className="absolute top-3 right-3 z-[400] inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white/95 px-3 py-1.5 text-xs font-medium text-zinc-800 shadow-sm backdrop-blur-sm transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+        className="absolute top-3 right-3 z-[400] inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900/95 px-3 py-1.5 text-xs font-medium text-zinc-100 shadow-sm backdrop-blur-sm transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400"
       >
-        <Maximize2 className="h-3.5 w-3.5 text-zinc-600" />
+        <Maximize2 className="h-3.5 w-3.5 text-zinc-400" />
         Fit Semua Titik
       </button>
 
       {/* Banner Indikator Mode Pilih di Peta */}
       {pickMode !== "idle" ? (
-        <div className="absolute top-3 left-1/2 z-[400] flex -translate-x-1/2 items-center gap-2.5 rounded-lg border border-zinc-900 bg-zinc-900/95 px-3.5 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-sm">
+        <div className="absolute top-3 left-1/2 z-[400] flex -translate-x-1/2 items-center gap-2.5 rounded-lg border border-zinc-700 bg-zinc-900/95 px-3.5 py-2 text-xs font-medium text-zinc-100 shadow-lg backdrop-blur-sm">
           <Crosshair className="h-4 w-4 shrink-0 text-emerald-400" />
           <span>
             {pickMode === "home"
