@@ -109,6 +109,7 @@ export function GoogleSheetsPanel({
       : null
   );
   const [isFetchingSchools, setIsFetchingSchools] = useState(false);
+  const [isEnrichingCoords, setIsEnrichingCoords] = useState(false);
   const [isSavingSchools, setIsSavingSchools] = useState(false);
   const [isLoadingSheetSchools, setIsLoadingSheetSchools] = useState(false);
   const [schoolError, setSchoolError] = useState<string | null>(null);
@@ -248,6 +249,78 @@ export function GoogleSheetsPanel({
     [appsScriptUrl]
   );
 
+  const handleEnrichMissingCoords = useCallback(
+    async (inputSchools?: KemendikbudSchool[]) => {
+      const targetList = inputSchools ?? schools;
+      const missingNpsns = targetList
+        .filter((s) => s.lat === null || s.lng === null)
+        .map((s) => s.npsn);
+
+      if (missingNpsns.length === 0) {
+        setSchoolNotice("Semua sekolah sudah memiliki koordinat.");
+        return targetList;
+      }
+
+      setIsEnrichingCoords(true);
+      setSchoolError(null);
+
+      try {
+        const BATCH_SIZE = 25;
+        const foundCoords: Record<string, { lat: number; lng: number }> = {};
+
+        for (let i = 0; i < missingNpsns.length; i += BATCH_SIZE) {
+          const chunk = missingNpsns.slice(i, i + BATCH_SIZE);
+          const doneCount = Math.min(i + chunk.length, missingNpsns.length);
+          setSchoolNotice(
+            `Mencari koordinat resmi Kemendikdasmen: ${doneCount}/${missingNpsns.length} sekolah (ditemukan ${Object.keys(
+              foundCoords
+            ).length})...`
+          );
+
+          const res = await fetch("/api/kemendikbud/coords", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ npsns: chunk }),
+          });
+          const data = (await res.json()) as {
+            ok?: boolean;
+            coords?: Record<string, { lat: number; lng: number }>;
+          };
+          if (res.ok && data.ok && data.coords) {
+            Object.assign(foundCoords, data.coords);
+          }
+        }
+
+        const updated = targetList.map((s) => {
+          const c = foundCoords[s.npsn];
+          return c ? { ...s, lat: c.lat, lng: c.lng } : s;
+        });
+
+        setSchools(updated);
+        writeSchoolsCache(selectedRegion, updated);
+        const remainingMissing = updated.filter(
+          (s) => s.lat === null || s.lng === null
+        ).length;
+        setSchoolNotice(
+          `Koordinat berhasil dilengkapi (+${Object.keys(
+            foundCoords
+          ).length} sekolah). Tersisa ${remainingMissing} sekolah tanpa koordinat.`
+        );
+        return updated;
+      } catch (err) {
+        setSchoolError(
+          err instanceof Error
+            ? err.message
+            : "Gagal melengkapi koordinat sekolah."
+        );
+        return targetList;
+      } finally {
+        setIsEnrichingCoords(false);
+      }
+    },
+    [schools, selectedRegion]
+  );
+
   const handleFetchKemendikbud = useCallback(async () => {
     setIsFetchingSchools(true);
     setSchoolError(null);
@@ -332,10 +405,25 @@ export function GoogleSheetsPanel({
     };
 
     try {
+      const expandRegions = (code: string) => {
+        if (code === "050300") {
+          return [
+            { code: "050300", label: "Kab. Mojokerto" },
+            { code: "056400", label: "Kota Mojokerto" },
+          ];
+        }
+        const found = EAST_JAVA_REGIONS.find((r) => r.code === code);
+        return found ? [found] : [];
+      };
+
       const regionsToFetch =
         selectedRegion === "ALL"
-          ? EAST_JAVA_REGIONS
-          : EAST_JAVA_REGIONS.filter((r) => r.code === selectedRegion);
+          ? [
+              { code: "050300", label: "Kab. Mojokerto" },
+              { code: "056400", label: "Kota Mojokerto" },
+              ...EAST_JAVA_REGIONS.filter((r) => r.code !== "050300"),
+            ]
+          : expandRegions(selectedRegion);
 
       const categories = getCategoriesForJenjang(selectedJenjang);
       const dedupedMap = new Map<string, KemendikbudSchool>();
@@ -409,11 +497,19 @@ export function GoogleSheetsPanel({
       setPage(1);
       setSchoolsSource("kemendikbud");
       writeSchoolsCache(selectedRegion, allSchools);
-      setSchoolNotice(
-        `Berhasil mengambil seluruh ${allSchools.length.toLocaleString(
-          "id-ID"
-        )} sekolah Kemendikbud (TK, KB, SPS, TPA, SD, SMP, SMA, SMK, SLB, PKBM, SKB — Non-Kemenag) dan disimpan ke cache lokal.`
-      );
+
+      const missingCount = allSchools.filter(
+        (s) => s.lat === null || s.lng === null
+      ).length;
+      if (missingCount > 0) {
+        await handleEnrichMissingCoords(allSchools);
+      } else {
+        setSchoolNotice(
+          `Berhasil mengambil seluruh ${allSchools.length.toLocaleString(
+            "id-ID"
+          )} sekolah Kemendikbud (Non-Kemenag) dan disimpan ke cache lokal.`
+        );
+      }
     } catch (err) {
       setSchoolError(
         err instanceof Error
@@ -423,7 +519,7 @@ export function GoogleSheetsPanel({
     } finally {
       setIsFetchingSchools(false);
     }
-  }, [selectedRegion, selectedJenjang, schoolSearch]);
+  }, [handleEnrichMissingCoords, selectedRegion, selectedJenjang, schoolSearch]);
 
   const handleSaveSchoolsToSheets = useCallback(async () => {
     if (!isValidAppsScriptUrl(appsScriptUrl)) {
@@ -894,7 +990,7 @@ export function GoogleSheetsPanel({
                       </option>
                     ))}
                     <option value="ALL">
-                      Semua 8 Wilayah Jatim (Ambil Semua)
+                      Semua 7 Wilayah Jatim (Ambil Semua)
                     </option>
                   </select>
                 </div>
@@ -942,7 +1038,7 @@ export function GoogleSheetsPanel({
                   <button
                     type="button"
                     onClick={handleFetchKemendikbud}
-                    disabled={isFetchingSchools}
+                    disabled={isFetchingSchools || isEnrichingCoords}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50"
                   >
                     {isFetchingSchools ? (
@@ -952,6 +1048,27 @@ export function GoogleSheetsPanel({
                     )}
                     Ambil Semua Data Kemendikbud
                   </button>
+
+                  {schools.some((s) => s.lat === null || s.lng === null) ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleEnrichMissingCoords()}
+                      disabled={isEnrichingCoords || isFetchingSchools}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-700 bg-sky-700 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-sky-800 disabled:opacity-50"
+                    >
+                      {isEnrichingCoords ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <MapPin className="h-3.5 w-3.5" />
+                      )}
+                      Lengkapi Koordinat Kosong (
+                      {
+                        schools.filter((s) => s.lat === null || s.lng === null)
+                          .length
+                      }
+                      )
+                    </button>
+                  ) : null}
 
                   <button
                     type="button"

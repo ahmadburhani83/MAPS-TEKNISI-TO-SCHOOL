@@ -1,6 +1,5 @@
 export const EAST_JAVA_REGIONS = [
-  { code: "050300", label: "Kab. Mojokerto" },
-  { code: "056400", label: "Kota Mojokerto" },
+  { code: "050300", label: "Mojokerto (Kab. & Kota)" },
   { code: "050400", label: "Kab. Jombang (Wilayah Jombang)" },
   { code: "050700", label: "Kab. Lamongan" },
   { code: "050100", label: "Kab. Gresik" },
@@ -11,9 +10,10 @@ export const EAST_JAVA_REGIONS = [
 
 export type EastJavaRegionCode = (typeof EAST_JAVA_REGIONS)[number]["code"];
 
-export const ALLOWED_REGION_CODES = new Set<string>(
-  EAST_JAVA_REGIONS.map((region) => region.code)
-);
+export const ALLOWED_REGION_CODES = new Set<string>([
+  ...EAST_JAVA_REGIONS.map((region) => region.code),
+  "056400",
+]);
 
 export const KEMENDIKBUD_JENJANG_OPTIONS = [
   "TK",
@@ -403,4 +403,56 @@ export async function fetchReferensiKemendikdasmen({
   }
 
   return Array.from(deduped.values());
+}
+
+export async function fetchCoordsByNpsnBatch(
+  npsns: string[],
+  signal?: AbortSignal
+): Promise<Record<string, { lat: number; lng: number }>> {
+  const uniqueNpsns = Array.from(
+    new Set(npsns.map((n) => n.trim()).filter((n) => /^\d{8}$/.test(n)))
+  ).slice(0, 40);
+
+  const coords: Record<string, { lat: number; lng: number }> = {};
+
+  for (let i = 0; i < uniqueNpsns.length; i += 10) {
+    const chunk = uniqueNpsns.slice(i, i + 10);
+    const settled = await Promise.allSettled(
+      chunk.map(async (npsn) => {
+        const res = await fetch(
+          `${BASE_REFERENSI}/satpen/detail/${encodeURIComponent(npsn)}`,
+          {
+            headers: { "User-Agent": "Mozilla/5.0" },
+            signal,
+            next: { revalidate: 86400 },
+          }
+        );
+        if (!res.ok) return null;
+        const html = await res.text();
+        const latMatch = html.match(
+          /<div class="detail-label">Lintang<\/div>\s*<div class="detail-value">([^<]+)<\/div>/i
+        );
+        const lngMatch = html.match(
+          /<div class="detail-label">Bujur<\/div>\s*<div class="detail-value">([^<]+)<\/div>/i
+        );
+        const lat = parseCoordinate(latMatch?.[1], -90, 90);
+        const lng = parseCoordinate(lngMatch?.[1], -180, 180);
+        if (lat !== null && lng !== null) {
+          return { npsn, lat, lng };
+        }
+        return null;
+      })
+    );
+
+    for (const item of settled) {
+      if (item.status === "fulfilled" && item.value) {
+        coords[item.value.npsn] = {
+          lat: item.value.lat,
+          lng: item.value.lng,
+        };
+      }
+    }
+  }
+
+  return coords;
 }

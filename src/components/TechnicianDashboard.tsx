@@ -556,6 +556,38 @@ export function TechnicianDashboard() {
 
       setAddingSchoolNpsn(school.npsn);
       try {
+        // 1. Cari koordinat resmi Kemendikdasmen berdasarkan NPSN terlebih dahulu
+        const coordRes = await fetch("/api/kemendikbud/coords", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ npsns: [school.npsn] }),
+        });
+        const coordData = (await coordRes.json()) as {
+          ok?: boolean;
+          coords?: Record<string, { lat: number; lng: number }>;
+        };
+        const officialCoord = coordData.coords?.[school.npsn];
+        if (coordRes.ok && coordData.ok && officialCoord) {
+          addSchool(school.namaSekolah, {
+            lat: officialCoord.lat,
+            lng: officialCoord.lng,
+            address: formattedAddr || undefined,
+          });
+          setRegionSchools((prev) => {
+            const next = prev.map((item) =>
+              item.npsn === school.npsn
+                ? { ...item, lat: officialCoord.lat, lng: officialCoord.lng }
+                : item
+            );
+            if (selectedSchoolRegion) {
+              writeSchoolsCache(selectedSchoolRegion, next);
+            }
+            return next;
+          });
+          return;
+        }
+
+        // 2. Fallback pencarian peta (Photon / Nominatim)
         const q = [school.namaSekolah, school.kecamatan, school.kabupatenKota]
           .filter(Boolean)
           .join(" ");
@@ -586,7 +618,7 @@ export function TechnicianDashboard() {
         setAddingSchoolNpsn(null);
       }
     },
-    [addSchool]
+    [addSchool, selectedSchoolRegion]
   );
 
   const effectiveRoutesBySchoolId = useMemo(
@@ -836,15 +868,8 @@ export function TechnicianDashboard() {
                                     (r) => r.code === selectedTechRegion
                                   )?.label.toLowerCase() ?? "";
                                 const addrLower = t.address.toLowerCase();
-                                if (selectedTechRegion === "056400") {
-                                  if (!addrLower.includes("kota mojokerto")) {
-                                    return false;
-                                  }
-                                } else if (selectedTechRegion === "050300") {
-                                  if (
-                                    !addrLower.includes("mojokerto") ||
-                                    addrLower.includes("kota mojokerto")
-                                  ) {
+                                if (selectedTechRegion === "050300") {
+                                  if (!addrLower.includes("mojokerto")) {
                                     return false;
                                   }
                                 } else {

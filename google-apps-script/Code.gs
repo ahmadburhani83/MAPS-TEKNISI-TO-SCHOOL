@@ -2,8 +2,8 @@ const SHEET_TEKNISI = "Teknisi";
 const SHEET_SEKOLAH_FALLBACK = "Sekolah_Kemendikbud";
 
 const REGION_SHEET_MAP = {
-  "050300": "Kab_Mojokerto",
-  "056400": "Kota_Mojokerto",
+  "050300": "Mojokerto",
+  "056400": "Mojokerto",
   "050400": "Kab_Jombang",
   "050700": "Kab_Lamongan",
   "050100": "Kab_Gresik",
@@ -65,8 +65,7 @@ function resolveSchoolSheetName(kodeKabKota, kabupatenKota) {
   }
 
   const label = String(kabupatenKota || "").trim().toLowerCase();
-  if (label.indexOf("kota mojokerto") !== -1) return "Kota_Mojokerto";
-  if (label.indexOf("mojokerto") !== -1) return "Kab_Mojokerto";
+  if (label.indexOf("mojokerto") !== -1) return "Mojokerto";
   if (label.indexOf("jombang") !== -1) return "Kab_Jombang";
   if (label.indexOf("lamongan") !== -1) return "Kab_Lamongan";
   if (label.indexOf("gresik") !== -1) return "Kab_Gresik";
@@ -154,14 +153,22 @@ function doGet(e) {
       const targetSheetNames = [];
       if (kabupatenFilter && Object.prototype.hasOwnProperty.call(REGION_SHEET_MAP, kabupatenFilter)) {
         targetSheetNames.push(REGION_SHEET_MAP[kabupatenFilter]);
-        targetSheetNames.push(SHEET_SEKOLAH_FALLBACK);
-      } else {
-        for (const code in REGION_SHEET_MAP) {
-          if (Object.prototype.hasOwnProperty.call(REGION_SHEET_MAP, code)) {
-            targetSheetNames.push(REGION_SHEET_MAP[code]);
-          }
+        if (kabupatenFilter === "050300" || kabupatenFilter === "056400") {
+          targetSheetNames.push("Kab_Mojokerto", "Kota_Mojokerto");
         }
         targetSheetNames.push(SHEET_SEKOLAH_FALLBACK);
+      } else {
+        const seenSheet = {};
+        for (const code in REGION_SHEET_MAP) {
+          if (Object.prototype.hasOwnProperty.call(REGION_SHEET_MAP, code)) {
+            const sName = REGION_SHEET_MAP[code];
+            if (!seenSheet[sName]) {
+              seenSheet[sName] = true;
+              targetSheetNames.push(sName);
+            }
+          }
+        }
+        targetSheetNames.push("Kab_Mojokerto", "Kota_Mojokerto", SHEET_SEKOLAH_FALLBACK);
       }
 
       const allSchools = [];
@@ -179,9 +186,15 @@ function doGet(e) {
 
       const schools = allSchools.filter(function (school) {
         if (kabupatenFilter) {
-          const matchesKode = school.kodeKabKota.toLowerCase() === kabupatenFilter;
-          const matchesName =
-            school.kabupatenKota.toLowerCase().indexOf(kabupatenFilter) !== -1;
+          const isMojokertoFilter =
+            kabupatenFilter === "050300" || kabupatenFilter === "056400";
+          const schoolCode = school.kodeKabKota.toLowerCase();
+          const matchesKode = isMojokertoFilter
+            ? schoolCode === "050300" || schoolCode === "056400"
+            : schoolCode === kabupatenFilter;
+          const matchesName = isMojokertoFilter
+            ? school.kabupatenKota.toLowerCase().indexOf("mojokerto") !== -1
+            : school.kabupatenKota.toLowerCase().indexOf(kabupatenFilter) !== -1;
           if (!matchesKode && !matchesName) {
             return false;
           }
