@@ -10,7 +10,7 @@ import type {
   SchoolDestination,
 } from "@/types/maps";
 import { formatDistanceKm, formatDurationMinutes } from "@/lib/geo";
-import { buildSingleGoogleMapsUrl, buildWazeUrl } from "@/lib/gmaps";
+import { buildSingleGoogleMapsUrl } from "@/lib/gmaps";
 
 interface InteractiveMapProps {
   technicianName: string;
@@ -328,50 +328,29 @@ export default function InteractiveMap({
 
       const gmapsHtml = homeLocation
         ? `
-          <div style="display: flex; gap: 6px; margin-top: 10px;">
-            <a
-              href="${escapeHtml(
-                buildSingleGoogleMapsUrl(homeLocation, school.location)
-              )}"
-              target="_blank"
-              rel="noopener noreferrer"
-              style="
-                flex: 1;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                padding: 6px 8px;
-                border-radius: 6px;
-                background: #f4f4f5;
-                color: #09090b;
-                font-size: 11px;
-                font-weight: 600;
-                text-decoration: none;
-              "
-            >
-              Google Maps ↗
-            </a>
-            <a
-              href="${escapeHtml(buildWazeUrl(school.location))}"
-              target="_blank"
-              rel="noopener noreferrer"
-              style="
-                flex: 1;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                padding: 6px 8px;
-                border-radius: 6px;
-                background: #0284c7;
-                color: #ffffff;
-                font-size: 11px;
-                font-weight: 600;
-                text-decoration: none;
-              "
-            >
-              Waze ↗
-            </a>
-          </div>
+          <a
+            href="${escapeHtml(
+              buildSingleGoogleMapsUrl(homeLocation, school.location)
+            )}"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              margin-top: 10px;
+              width: 100%;
+              padding: 6px 10px;
+              border-radius: 6px;
+              background: #f4f4f5;
+              color: #09090b;
+              font-size: 12px;
+              font-weight: 600;
+              text-decoration: none;
+            "
+          >
+            Buka di Google Maps ↗
+          </a>
         `
         : "";
 

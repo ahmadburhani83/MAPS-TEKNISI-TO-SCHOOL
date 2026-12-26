@@ -894,19 +894,6 @@ export function GoogleSheetsPanel({
             <Database className="h-3.5 w-3.5" />
             Database Sekolah Kemendikbud
           </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("settings")}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 ${
-              activeTab === "settings"
-                ? "border-zinc-100 bg-zinc-100 text-zinc-950"
-                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
-            }`}
-          >
-            <Settings className="h-3.5 w-3.5" />
-            Pengaturan Apps Script
-          </button>
         </div>
 
         {/* Body Content */}
@@ -1152,7 +1139,7 @@ export function GoogleSheetsPanel({
                     ) : (
                       <CloudUpload className="h-3.5 w-3.5" />
                     )}
-                    Simpan ke Google Sheets ({schools.length})
+                    Simpan ({schools.length})
                   </button>
 
                   <button
