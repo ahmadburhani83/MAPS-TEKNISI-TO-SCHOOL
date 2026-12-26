@@ -543,24 +543,84 @@ export function GoogleSheetsPanel({
 
     setIsSavingSchools(true);
     setSchoolError(null);
-    setSchoolNotice(null);
+    setSchoolNotice("Memeriksa data yang sudah ada di Google Sheets...");
 
     try {
+      // Cek data yang sudah ada di Google Sheets untuk wilayah terpilih agar hanya mengirim data baru/berubah
+      const checkParams = new URLSearchParams({ action: "listSchools" });
+      if (selectedRegion !== "ALL") {
+        checkParams.set("kabupaten", selectedRegion);
+      }
+      const existingMap = new Map<string, KemendikbudSchool>();
+      try {
+        const checkRes = await fetch(`/api/sheets?${checkParams.toString()}`, {
+          headers: { "x-apps-script-url": appsScriptUrl.trim() },
+        });
+        const checkData = (await checkRes.json()) as {
+          ok?: boolean;
+          schools?: KemendikbudSchool[];
+        };
+        if (checkRes.ok && checkData.ok && Array.isArray(checkData.schools)) {
+          for (const row of checkData.schools) {
+            if (row.npsn) existingMap.set(row.npsn, row);
+          }
+        }
+      } catch {
+        // Jika cek gagal, fallback kirim semua dan biarkan Code.gs melakukan diff
+      }
+
+      const isSameSchoolRow = (
+        a: KemendikbudSchool,
+        b: KemendikbudSchool
+      ): boolean => {
+        return (
+          a.namaSekolah.trim() === b.namaSekolah.trim() &&
+          a.jenjang.trim() === b.jenjang.trim() &&
+          a.status.trim() === b.status.trim() &&
+          a.alamat.trim() === b.alamat.trim() &&
+          a.kecamatan.trim() === b.kecamatan.trim() &&
+          a.kabupatenKota.trim() === b.kabupatenKota.trim() &&
+          a.lat === b.lat &&
+          a.lng === b.lng
+        );
+      };
+
+      const schoolsToSend =
+        existingMap.size === 0
+          ? schools
+          : schools.filter((s) => {
+              const prev = existingMap.get(s.npsn);
+              return !prev || !isSameSchoolRow(s, prev);
+            });
+
+      if (schoolsToSend.length === 0) {
+        writeSchoolsCache(selectedRegion, schools);
+        setSchoolNotice(
+          `Semua ${schools.length.toLocaleString(
+            "id-ID"
+          )} sekolah di Google Sheets sudah terbaru (0 perubahan, tidak ada yang perlu dikirim).`
+        );
+        return;
+      }
+
       const BATCH_SIZE = 250;
-      const totalBatches = Math.ceil(schools.length / BATCH_SIZE);
+      const totalBatches = Math.ceil(schoolsToSend.length / BATCH_SIZE);
       let totalInserted = 0;
       let totalUpdated = 0;
-      let latestTotalRows = 0;
+      let totalUnchanged = 0;
+      let latestTotalRows = existingMap.size;
 
       for (let i = 0; i < totalBatches; i++) {
-        const chunk = schools.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
-        const processed = Math.min((i + 1) * BATCH_SIZE, schools.length);
+        const chunk = schoolsToSend.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+        const processed = Math.min((i + 1) * BATCH_SIZE, schoolsToSend.length);
         setSchoolNotice(
-          `Menyimpan ke Google Sheets: batch ${
+          `${
+            existingMap.size === 0 ? "Menyimpan semua" : "Memperbarui"
+          } ke Google Sheets: batch ${
             i + 1
           }/${totalBatches} (${processed.toLocaleString(
             "id-ID"
-          )}/${schools.length.toLocaleString("id-ID")} sekolah)...`
+          )}/${schoolsToSend.length.toLocaleString("id-ID")} sekolah)...`
         );
 
         const response = await fetch("/api/sheets", {
@@ -578,6 +638,7 @@ export function GoogleSheetsPanel({
           ok?: boolean;
           inserted?: number;
           updated?: number;
+          unchanged?: number;
           total?: number;
           error?: string;
         };
@@ -590,14 +651,16 @@ export function GoogleSheetsPanel({
 
         totalInserted += data.inserted ?? 0;
         totalUpdated += data.updated ?? 0;
+        totalUnchanged += data.unchanged ?? 0;
         latestTotalRows = data.total ?? latestTotalRows;
       }
 
+      const skippedClient = schools.length - schoolsToSend.length + totalUnchanged;
       writeSchoolsCache(selectedRegion, schools);
       setSchoolNotice(
-        `Semua (${schools.length.toLocaleString(
+        `Google Sheets selesai: ${totalInserted} baru, ${totalUpdated} diperbarui, ${skippedClient.toLocaleString(
           "id-ID"
-        )}) sekolah tersimpan ke Google Sheets & cache lokal: ${totalInserted} baru, ${totalUpdated} diperbarui (Total baris sheet: ${latestTotalRows.toLocaleString(
+        )} sudah sama (Total baris sheet: ${latestTotalRows.toLocaleString(
           "id-ID"
         )}).`
       );

@@ -260,6 +260,7 @@ function upsertSchoolsToSheet(sheet, incoming, now) {
 
   let inserted = 0;
   let updated = 0;
+  let unchanged = 0;
   const seenIncoming = {};
   const rowsToAppend = [];
 
@@ -289,8 +290,27 @@ function upsertSchoolsToSheet(sheet, incoming, now) {
 
     if (Object.prototype.hasOwnProperty.call(existingMap, npsn)) {
       const idx = existingMap[npsn];
-      existingRows[idx] = rowData;
-      updated++;
+      const prev = existingRows[idx];
+      let hasChanged = false;
+      for (let col = 1; col <= 7; col++) {
+        if (String(prev[col] || "").trim() !== String(rowData[col] || "").trim()) {
+          hasChanged = true;
+          break;
+        }
+      }
+      if (!hasChanged) {
+        const prevLat = toNumberOrNull(prev[8]);
+        const prevLng = toNumberOrNull(prev[9]);
+        if (prevLat !== lat || prevLng !== lng) {
+          hasChanged = true;
+        }
+      }
+      if (hasChanged) {
+        existingRows[idx] = rowData;
+        updated++;
+      } else {
+        unchanged++;
+      }
     } else {
       rowsToAppend.push(rowData);
       inserted++;
@@ -313,6 +333,7 @@ function upsertSchoolsToSheet(sheet, incoming, now) {
   return {
     inserted: inserted,
     updated: updated,
+    unchanged: unchanged,
     total: Math.max(0, sheet.getLastRow() - 1),
   };
 }
@@ -447,6 +468,7 @@ function doPost(e) {
 
       let totalInserted = 0;
       let totalUpdated = 0;
+      let totalUnchanged = 0;
       let latestSheetTotal = 0;
 
       for (const sheetName in grouped) {
@@ -455,6 +477,7 @@ function doPost(e) {
         const res = upsertSchoolsToSheet(sheet, grouped[sheetName], now);
         totalInserted += res.inserted;
         totalUpdated += res.updated;
+        totalUnchanged += res.unchanged;
         latestSheetTotal = res.total;
       }
 
@@ -462,6 +485,7 @@ function doPost(e) {
         ok: true,
         inserted: totalInserted,
         updated: totalUpdated,
+        unchanged: totalUnchanged,
         total: latestSheetTotal,
       });
     }
