@@ -463,7 +463,48 @@ async function geocodeFallbackCoord(
     // Lanjut ke ArcGIS
   }
 
-  // 2. Coba ArcGIS World Geocoder (gratis tanpa API key, cakupan alamat Indonesia baik)
+  // 2. Coba OpenStreetMap Overpass API (pencarian POI sekolah/TK/KB di Jawa Timur)
+  if (item.namaSekolah && item.namaSekolah.trim().length >= 4) {
+    try {
+      const safeName = item.namaSekolah
+        .trim()
+        .replace(/["\\.*+?^${}()|[\]]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (safeName.length >= 4) {
+        const ql = `[out:json][timeout:6];nwr["amenity"~"school|kindergarten|college"]["name"~"${safeName}",i](-8.8,111.0,-6.6,114.6);out center 1;`;
+        const ovRes = await fetch(
+          `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(ql)}`,
+          {
+            headers: {
+              Accept: "application/json",
+              "User-Agent": "MapsTeknisiToSchool/1.0",
+            },
+            signal,
+          }
+        );
+        if (ovRes.ok) {
+          const ovData = (await ovRes.json()) as {
+            elements?: Array<{
+              lat?: number;
+              lon?: number;
+              center?: { lat?: number; lon?: number };
+            }>;
+          };
+          const el = ovData.elements?.[0];
+          const lat = parseCoordinate(el?.lat ?? el?.center?.lat, -90, 90);
+          const lng = parseCoordinate(el?.lon ?? el?.center?.lon, -180, 180);
+          if (lat !== null && lng !== null) {
+            return { lat, lng };
+          }
+        }
+      }
+    } catch {
+      // Lanjut ke ArcGIS
+    }
+  }
+
+  // 3. Coba ArcGIS World Geocoder (gratis tanpa API key, cakupan alamat Indonesia baik)
   for (const q of queries) {
     try {
       const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(
@@ -487,6 +528,72 @@ async function geocodeFallbackCoord(
       }
     } catch {
       // Coba query berikutnya
+    }
+  }
+
+  // 4. Coba Nominatim (alamat/desa/kecamatan)
+  for (const q of queries.slice(1)) {
+    try {
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&q=${encodeURIComponent(
+        q
+      )}`;
+      const nRes = await fetch(nomUrl, {
+        headers: {
+          "User-Agent": "MapsTeknisiToSchool/1.0",
+          "Accept-Language": "id",
+        },
+        signal,
+      });
+      if (!nRes.ok) continue;
+      const nData = (await nRes.json()) as Array<{ lat?: string; lon?: string }>;
+      const first = nData?.[0];
+      if (first) {
+        const lat = parseCoordinate(first.lat, -90, 90);
+        const lng = parseCoordinate(first.lon, -180, 180);
+        if (lat !== null && lng !== null) {
+          return { lat, lng };
+        }
+      }
+    } catch {
+      // Lanjut ke Open-Meteo
+    }
+  }
+
+  // 5. Fallback terakhir: Open-Meteo Geocoding (pusat kecamatan/kota)
+  const kecName = (item.kecamatan ?? "")
+    .replace(/^Kec\.?\s*/i, "")
+    .trim();
+  if (kecName.length >= 3) {
+    try {
+      const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+        kecName
+      )}&count=3&language=id`;
+      const omRes = await fetch(omUrl, { signal });
+      if (omRes.ok) {
+        const omData = (await omRes.json()) as {
+          results?: Array<{
+            latitude?: number;
+            longitude?: number;
+            country_code?: string;
+            admin1?: string;
+          }>;
+        };
+        const match =
+          omData.results?.find(
+            (r) =>
+              r.country_code === "ID" &&
+              (r.admin1 ?? "").toLowerCase().includes("jawa timur")
+          ) ?? omData.results?.find((r) => r.country_code === "ID");
+        if (match) {
+          const lat = parseCoordinate(match.latitude, -90, 90);
+          const lng = parseCoordinate(match.longitude, -180, 180);
+          if (lat !== null && lng !== null) {
+            return { lat, lng };
+          }
+        }
+      }
+    } catch {
+      // Abaikan
     }
   }
 

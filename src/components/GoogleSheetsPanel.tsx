@@ -272,7 +272,7 @@ export function GoogleSheetsPanel({
           const chunk = missingSchools.slice(i, i + BATCH_SIZE);
           const doneCount = Math.min(i + chunk.length, missingSchools.length);
           setSchoolNotice(
-            `Mencari koordinat (Kemendikdasmen + Photon + ArcGIS): ${doneCount}/${missingSchools.length} sekolah (ditemukan ${Object.keys(
+            `Mencari koordinat (Kemendikdasmen + Overpass + Photon + ArcGIS + Nominatim): ${doneCount}/${missingSchools.length} sekolah (ditemukan ${Object.keys(
               foundCoords
             ).length})...`
           );
