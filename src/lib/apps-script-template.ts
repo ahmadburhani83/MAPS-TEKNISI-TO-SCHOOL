@@ -93,6 +93,14 @@ function toNumberOrNull(value) {
   return isNaN(num) ? null : num;
 }
 
+function normalizeKodeKabKota(val) {
+  var s = String(val || "").trim();
+  if (/^\\d{5}$/.test(s)) {
+    return "0" + s;
+  }
+  return s;
+}
+
 function readSchoolsFromSheet(sheet) {
   if (!sheet || sheet.getLastRow() <= 1) return [];
   const lastRow = sheet.getLastRow();
@@ -113,7 +121,7 @@ function readSchoolsFromSheet(sheet) {
         alamat: String(row[4] || ""),
         kecamatan: String(row[5] || ""),
         kabupatenKota: String(row[6] || ""),
-        kodeKabKota: String(row[7] || "").trim(),
+        kodeKabKota: normalizeKodeKabKota(row[7]),
         lat: toNumberOrNull(row[8]),
         lng: toNumberOrNull(row[9]),
         updatedAt: String(row[10] || ""),
@@ -195,15 +203,16 @@ function doGet(e) {
 
       const schools = allSchools.filter(function (school) {
         if (kabupatenFilter) {
+          const normFilter = normalizeKodeKabKota(kabupatenFilter).toLowerCase();
           const isMojokertoFilter =
-            kabupatenFilter === "050300" || kabupatenFilter === "056400";
-          const schoolCode = school.kodeKabKota.toLowerCase();
+            normFilter === "050300" || normFilter === "056400";
+          const schoolCode = normalizeKodeKabKota(school.kodeKabKota).toLowerCase();
           const matchesKode = isMojokertoFilter
             ? schoolCode === "050300" || schoolCode === "056400"
-            : schoolCode === kabupatenFilter;
+            : schoolCode === normFilter;
           const matchesName = isMojokertoFilter
             ? school.kabupatenKota.toLowerCase().indexOf("mojokerto") !== -1
-            : school.kabupatenKota.toLowerCase().indexOf(kabupatenFilter) !== -1;
+            : school.kabupatenKota.toLowerCase().indexOf(normFilter) !== -1;
           if (!matchesKode && !matchesName) {
             return false;
           }
