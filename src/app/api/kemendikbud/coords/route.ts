@@ -2,8 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { fetchCoordsByNpsnBatch } from "@/lib/kemendikbud";
 
+const SchoolLookupSchema = z.object({
+  npsn: z.string().trim().regex(/^\d{8}$/),
+  namaSekolah: z.string().trim().optional(),
+  alamat: z.string().trim().optional(),
+  kecamatan: z.string().trim().optional(),
+  kabupatenKota: z.string().trim().optional(),
+});
+
 const BodySchema = z.object({
-  npsns: z.array(z.string().trim().regex(/^\d{8}$/)).min(1).max(40),
+  npsns: z.array(z.string().trim().regex(/^\d{8}$/)).max(40).optional(),
+  schools: z.array(SchoolLookupSchema).max(40).optional(),
 });
 
 export async function POST(request: Request) {
@@ -12,12 +21,24 @@ export async function POST(request: Request) {
     const parsed = BodySchema.safeParse(raw);
     if (!parsed.success) {
       return NextResponse.json(
-        { ok: false, error: "Daftar NPSN tidak valid (maksimal 40 NPSN)." },
+        { ok: false, error: "Daftar NPSN/sekolah tidak valid (maksimal 40)." },
         { status: 400 }
       );
     }
 
-    const coords = await fetchCoordsByNpsnBatch(parsed.data.npsns, request.signal);
+    const input =
+      parsed.data.schools && parsed.data.schools.length > 0
+        ? parsed.data.schools
+        : parsed.data.npsns ?? [];
+
+    if (input.length === 0) {
+      return NextResponse.json(
+        { ok: false, error: "Minimal 1 NPSN atau sekolah harus dikirim." },
+        { status: 400 }
+      );
+    }
+
+    const coords = await fetchCoordsByNpsnBatch(input, request.signal);
     return NextResponse.json({
       ok: true,
       coords,
@@ -30,7 +51,7 @@ export async function POST(request: Request) {
         error:
           err instanceof Error
             ? err.message
-            : "Gagal mengambil koordinat dari Referensi Kemendikdasmen.",
+            : "Gagal mengambil koordinat sekolah.",
       },
       { status: 500 }
     );

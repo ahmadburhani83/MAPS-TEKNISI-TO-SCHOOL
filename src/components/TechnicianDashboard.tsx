@@ -556,11 +556,21 @@ export function TechnicianDashboard() {
 
       setAddingSchoolNpsn(school.npsn);
       try {
-        // 1. Cari koordinat resmi Kemendikdasmen berdasarkan NPSN terlebih dahulu
+        // 1. Cari koordinat resmi Kemendikdasmen + Photon/ArcGIS terlebih dahulu
         const coordRes = await fetch("/api/kemendikbud/coords", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ npsns: [school.npsn] }),
+          body: JSON.stringify({
+            schools: [
+              {
+                npsn: school.npsn,
+                namaSekolah: school.namaSekolah,
+                alamat: school.alamat,
+                kecamatan: school.kecamatan,
+                kabupatenKota: school.kabupatenKota,
+              },
+            ],
+          }),
         });
         const coordData = (await coordRes.json()) as {
           ok?: boolean;

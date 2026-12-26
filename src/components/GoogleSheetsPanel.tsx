@@ -252,11 +252,11 @@ export function GoogleSheetsPanel({
   const handleEnrichMissingCoords = useCallback(
     async (inputSchools?: KemendikbudSchool[]) => {
       const targetList = inputSchools ?? schools;
-      const missingNpsns = targetList
-        .filter((s) => s.lat === null || s.lng === null)
-        .map((s) => s.npsn);
+      const missingSchools = targetList.filter(
+        (s) => s.lat === null || s.lng === null
+      );
 
-      if (missingNpsns.length === 0) {
+      if (missingSchools.length === 0) {
         setSchoolNotice("Semua sekolah sudah memiliki koordinat.");
         return targetList;
       }
@@ -265,14 +265,14 @@ export function GoogleSheetsPanel({
       setSchoolError(null);
 
       try {
-        const BATCH_SIZE = 25;
+        const BATCH_SIZE = 20;
         const foundCoords: Record<string, { lat: number; lng: number }> = {};
 
-        for (let i = 0; i < missingNpsns.length; i += BATCH_SIZE) {
-          const chunk = missingNpsns.slice(i, i + BATCH_SIZE);
-          const doneCount = Math.min(i + chunk.length, missingNpsns.length);
+        for (let i = 0; i < missingSchools.length; i += BATCH_SIZE) {
+          const chunk = missingSchools.slice(i, i + BATCH_SIZE);
+          const doneCount = Math.min(i + chunk.length, missingSchools.length);
           setSchoolNotice(
-            `Mencari koordinat resmi Kemendikdasmen: ${doneCount}/${missingNpsns.length} sekolah (ditemukan ${Object.keys(
+            `Mencari koordinat (Kemendikdasmen + Photon + ArcGIS): ${doneCount}/${missingSchools.length} sekolah (ditemukan ${Object.keys(
               foundCoords
             ).length})...`
           );
@@ -280,7 +280,15 @@ export function GoogleSheetsPanel({
           const res = await fetch("/api/kemendikbud/coords", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ npsns: chunk }),
+            body: JSON.stringify({
+              schools: chunk.map((s) => ({
+                npsn: s.npsn,
+                namaSekolah: s.namaSekolah,
+                alamat: s.alamat,
+                kecamatan: s.kecamatan,
+                kabupatenKota: s.kabupatenKota,
+              })),
+            }),
           });
           const data = (await res.json()) as {
             ok?: boolean;
@@ -1238,7 +1246,7 @@ export function GoogleSheetsPanel({
                                 </span>
                               ) : (
                                 <span className="text-amber-700">
-                                  Koordinat via Nominatim
+                                  Belum ada koordinat
                                 </span>
                               )}
                             </span>
@@ -1334,7 +1342,7 @@ export function GoogleSheetsPanel({
                                   </span>
                                 ) : (
                                   <span className="text-amber-700">
-                                    Kosong (Nominatim)
+                                    Belum ada koordinat
                                   </span>
                                 )}
                               </td>

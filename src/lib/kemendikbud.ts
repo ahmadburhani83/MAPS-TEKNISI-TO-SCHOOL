@@ -405,40 +405,147 @@ export async function fetchReferensiKemendikdasmen({
   return Array.from(deduped.values());
 }
 
+export interface NpsnCoordLookupItem {
+  npsn: string;
+  namaSekolah?: string;
+  alamat?: string;
+  kecamatan?: string;
+  kabupatenKota?: string;
+}
+
+async function geocodeFallbackCoord(
+  item: NpsnCoordLookupItem,
+  signal?: AbortSignal
+): Promise<{ lat: number; lng: number } | null> {
+  const queries = [
+    [item.namaSekolah, item.kecamatan, item.kabupatenKota]
+      .filter(Boolean)
+      .join(" ")
+      .trim(),
+    [item.alamat, item.kecamatan, item.kabupatenKota]
+      .filter(Boolean)
+      .join(", ")
+      .trim(),
+    [item.kecamatan, item.kabupatenKota].filter(Boolean).join(", ").trim(),
+  ].filter((q) => q.length >= 4);
+
+  if (queries.length === 0) return null;
+
+  // 1. Coba Photon (OSM POI/school search) untuk query nama sekolah
+  try {
+    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+      queries[0]
+    )}&limit=1&lat=-7.47&lon=112.43`;
+    const pRes = await fetch(photonUrl, { signal });
+    if (pRes.ok) {
+      const pData = (await pRes.json()) as {
+        features?: Array<{
+          geometry?: { coordinates?: [number, number] };
+          properties?: { countrycode?: string };
+        }>;
+      };
+      const first = pData.features?.[0];
+      const coords = first?.geometry?.coordinates;
+      if (
+        coords &&
+        coords.length >= 2 &&
+        (!first?.properties?.countrycode ||
+          first.properties.countrycode.toUpperCase() === "ID")
+      ) {
+        const lat = parseCoordinate(coords[1], -90, 90);
+        const lng = parseCoordinate(coords[0], -180, 180);
+        if (lat !== null && lng !== null) {
+          return { lat, lng };
+        }
+      }
+    }
+  } catch {
+    // Lanjut ke ArcGIS
+  }
+
+  // 2. Coba ArcGIS World Geocoder (gratis tanpa API key, cakupan alamat Indonesia baik)
+  for (const q of queries) {
+    try {
+      const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(
+        q
+      )}&countryCode=IDN&maxLocations=1&f=json`;
+      const aRes = await fetch(arcUrl, { signal });
+      if (!aRes.ok) continue;
+      const aData = (await aRes.json()) as {
+        candidates?: Array<{
+          location?: { x?: number; y?: number };
+          score?: number;
+        }>;
+      };
+      const cand = aData.candidates?.[0];
+      if (cand?.location && (cand.score ?? 0) >= 60) {
+        const lat = parseCoordinate(cand.location.y, -90, 90);
+        const lng = parseCoordinate(cand.location.x, -180, 180);
+        if (lat !== null && lng !== null) {
+          return { lat, lng };
+        }
+      }
+    } catch {
+      // Coba query berikutnya
+    }
+  }
+
+  return null;
+}
+
 export async function fetchCoordsByNpsnBatch(
-  npsns: string[],
+  input: Array<string | NpsnCoordLookupItem>,
   signal?: AbortSignal
 ): Promise<Record<string, { lat: number; lng: number }>> {
-  const uniqueNpsns = Array.from(
-    new Set(npsns.map((n) => n.trim()).filter((n) => /^\d{8}$/.test(n)))
-  ).slice(0, 40);
+  const normalizedItems: NpsnCoordLookupItem[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of input) {
+    const item: NpsnCoordLookupItem =
+      typeof entry === "string" ? { npsn: entry.trim() } : entry;
+    const npsn = item.npsn.trim();
+    if (!/^\d{8}$/.test(npsn) || seen.has(npsn)) continue;
+    seen.add(npsn);
+    normalizedItems.push({ ...item, npsn });
+    if (normalizedItems.length >= 40) break;
+  }
 
   const coords: Record<string, { lat: number; lng: number }> = {};
 
-  for (let i = 0; i < uniqueNpsns.length; i += 10) {
-    const chunk = uniqueNpsns.slice(i, i + 10);
+  for (let i = 0; i < normalizedItems.length; i += 10) {
+    const chunk = normalizedItems.slice(i, i + 10);
     const settled = await Promise.allSettled(
-      chunk.map(async (npsn) => {
-        const res = await fetch(
-          `${BASE_REFERENSI}/satpen/detail/${encodeURIComponent(npsn)}`,
-          {
-            headers: { "User-Agent": "Mozilla/5.0" },
-            signal,
-            next: { revalidate: 86400 },
+      chunk.map(async (item) => {
+        try {
+          const res = await fetch(
+            `${BASE_REFERENSI}/satpen/detail/${encodeURIComponent(item.npsn)}`,
+            {
+              headers: { "User-Agent": "Mozilla/5.0" },
+              signal,
+              next: { revalidate: 86400 },
+            }
+          );
+          if (res.ok) {
+            const html = await res.text();
+            const latMatch = html.match(
+              /<div class="detail-label">Lintang<\/div>\s*<div class="detail-value">([^<]+)<\/div>/i
+            );
+            const lngMatch = html.match(
+              /<div class="detail-label">Bujur<\/div>\s*<div class="detail-value">([^<]+)<\/div>/i
+            );
+            const lat = parseCoordinate(latMatch?.[1], -90, 90);
+            const lng = parseCoordinate(lngMatch?.[1], -180, 180);
+            if (lat !== null && lng !== null) {
+              return { npsn: item.npsn, lat, lng };
+            }
           }
-        );
-        if (!res.ok) return null;
-        const html = await res.text();
-        const latMatch = html.match(
-          /<div class="detail-label">Lintang<\/div>\s*<div class="detail-value">([^<]+)<\/div>/i
-        );
-        const lngMatch = html.match(
-          /<div class="detail-label">Bujur<\/div>\s*<div class="detail-value">([^<]+)<\/div>/i
-        );
-        const lat = parseCoordinate(latMatch?.[1], -90, 90);
-        const lng = parseCoordinate(lngMatch?.[1], -180, 180);
-        if (lat !== null && lng !== null) {
-          return { npsn, lat, lng };
+        } catch {
+          // Lanjut ke fallback geocoder
+        }
+
+        const fallback = await geocodeFallbackCoord(item, signal);
+        if (fallback) {
+          return { npsn: item.npsn, lat: fallback.lat, lng: fallback.lng };
         }
         return null;
       })

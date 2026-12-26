@@ -9,7 +9,7 @@ export interface PlaceSearchItem {
   displayName: string;
   lat: number;
   lng: number;
-  source: "kemendikbud" | "photon" | "nominatim" | "region-fallback";
+  source: "kemendikbud" | "photon" | "arcgis" | "nominatim" | "region-fallback";
 }
 
 interface RawSekolahApiItem {
@@ -198,6 +198,56 @@ async function searchNominatimServer(
   }
 }
 
+async function searchArcGis(
+  query: string,
+  signal: AbortSignal
+): Promise<PlaceSearchItem[]> {
+  try {
+    const url = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(
+      query
+    )}&countryCode=IDN&maxLocations=4&f=json`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        address?: string;
+        location?: { x?: number; y?: number };
+        score?: number;
+      }>;
+    };
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    const items: PlaceSearchItem[] = [];
+    for (const c of candidates) {
+      const lat = c.location?.y;
+      const lng = c.location?.x;
+      if (
+        typeof lat !== "number" ||
+        typeof lng !== "number" ||
+        !isValidCoordinate(lat, lng) ||
+        (c.score ?? 0) < 55
+      ) {
+        continue;
+      }
+      const addr = (c.address ?? "").trim();
+      const parts = addr.split(",").map((p) => p.trim());
+      const title = parts[0] || addr;
+      const subtitle = parts.slice(1).join(", ");
+      items.push({
+        id: `arcgis-${items.length}-${lat.toFixed(4)}-${lng.toFixed(4)}`,
+        title,
+        subtitle: subtitle || "Indonesia",
+        displayName: addr,
+        lat,
+        lng,
+        source: "arcgis",
+      });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get("q") ?? "").trim();
@@ -211,17 +261,20 @@ export async function GET(request: Request) {
   const timer = setTimeout(() => controller.abort(), 7000);
 
   try {
-    const [kemendikbudRes, photonRes, nominatimRes] = await Promise.all([
-      mode === "school"
-        ? searchKemendikbudSchools(q, controller.signal)
-        : Promise.resolve([]),
-      searchPhoton(q, controller.signal),
-      searchNominatimServer(q, controller.signal),
-    ]);
+    const [kemendikbudRes, photonRes, arcgisRes, nominatimRes] =
+      await Promise.all([
+        mode === "school"
+          ? searchKemendikbudSchools(q, controller.signal)
+          : Promise.resolve([]),
+        searchPhoton(q, controller.signal),
+        searchArcGis(q, controller.signal),
+        searchNominatimServer(q, controller.signal),
+      ]);
 
     const merged: PlaceSearchItem[] = [
       ...kemendikbudRes,
       ...photonRes,
+      ...arcgisRes,
       ...nominatimRes,
     ];
 
