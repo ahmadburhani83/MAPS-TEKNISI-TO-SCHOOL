@@ -1101,9 +1101,11 @@ export function TechnicianDashboard() {
               {selectedSchoolRegion ? (
                 <div className="space-y-2">
                   {isLoadingRegionSchools ? (
-                    <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2.5 text-xs text-zinc-400">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Memuat daftar sekolah pertama kali dari Google Sheets...
+                    <div className="flex items-center gap-2 rounded-lg border border-sky-800 bg-sky-950/60 px-3 py-2.5 text-xs font-medium text-sky-200">
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />
+                      <span>
+                        Sedang memuat daftar sekolah dari database Google Sheets...
+                      </span>
                     </div>
                   ) : regionSchoolsError ? (
                     <p className="text-xs text-rose-400">{regionSchoolsError}</p>
@@ -1569,6 +1571,21 @@ export function TechnicianDashboard() {
           onSelectSchool={(id) => setActiveSchoolId(id)}
         />
       </main>
+
+      {isLoadingRegionSchools || isLoadingTechDropdown ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-[9998] flex items-center gap-2 rounded-lg border border-sky-700 bg-zinc-900/95 px-3.5 py-2.5 text-xs font-medium text-sky-200 shadow-xl backdrop-blur"
+        >
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />
+          <span>
+            {isLoadingRegionSchools
+              ? "Sedang memuat data sekolah dari database..."
+              : "Sedang memuat daftar teknisi dari database..."}
+          </span>
+        </div>
+      ) : null}
 
       {isSheetsPanelOpen ? (
         <GoogleSheetsPanel

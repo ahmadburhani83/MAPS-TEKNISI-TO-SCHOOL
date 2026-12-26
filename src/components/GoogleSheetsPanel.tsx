@@ -957,6 +957,15 @@ export function GoogleSheetsPanel({
                 </div>
               </div>
 
+              {isLoadingTechs ? (
+                <div className="flex items-center gap-2 rounded-lg border border-sky-800 bg-sky-950/60 px-3 py-2.5 text-xs font-medium text-sky-200">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />
+                  <span>
+                    Sedang memuat daftar teknisi dari database Google Sheets...
+                  </span>
+                </div>
+              ) : null}
+
               {techError ? (
                 <div className="flex items-start gap-2 rounded-lg border border-rose-800 bg-rose-950/60 px-3 py-2.5 text-xs text-rose-300">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -1240,6 +1249,15 @@ export function GoogleSheetsPanel({
                   </button>
                 </div>
               </div>
+
+              {isLoadingSheetSchools ? (
+                <div className="flex items-center gap-2 rounded-lg border border-sky-800 bg-sky-950/60 px-3 py-2.5 text-xs font-medium text-sky-200">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-400" />
+                  <span>
+                    Sedang memuat database sekolah dari Google Sheets...
+                  </span>
+                </div>
+              ) : null}
 
               {schoolError ? (
                 <div className="flex items-start gap-2 rounded-lg border border-rose-800 bg-rose-950/60 px-3 py-2.5 text-xs text-rose-300">
