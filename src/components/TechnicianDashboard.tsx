@@ -137,6 +137,9 @@ export function TechnicianDashboard() {
   const [regionSchoolsError, setRegionSchoolsError] = useState<string | null>(
     null
   );
+  const [regionSchoolsNotice, setRegionSchoolsNotice] = useState<string | null>(
+    null
+  );
   const [addingSchoolNpsn, setAddingSchoolNpsn] = useState<string | null>(null);
 
   // State pilih kabupaten teknisi di Section 1
@@ -450,6 +453,16 @@ export function TechnicianDashboard() {
     [pickMode, updateHomeLocation]
   );
 
+  const isSchoolAlreadyAdded = useCallback(
+    (name: string) => {
+      const normalized = name.trim().toLowerCase();
+      return schools.some(
+        (item) => item.name.trim().toLowerCase() === normalized
+      );
+    },
+    [schools]
+  );
+
   function handleAddSchoolSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!pendingSchoolPoint) {
@@ -463,6 +476,11 @@ export function TechnicianDashboard() {
       selectedSchoolTitle.trim() ||
       pendingSchoolPoint.address?.split(",")[0]?.trim() ||
       `Sekolah ${schools.length + 1}`;
+
+    if (isSchoolAlreadyAdded(fallbackName)) {
+      setSchoolFormError(`Sekolah "${fallbackName}" sudah ditambahkan.`);
+      return;
+    }
 
     setSchoolFormError(null);
     addSchool(fallbackName, pendingSchoolPoint);
@@ -534,6 +552,15 @@ export function TechnicianDashboard() {
   const handleSelectRegionSchool = useCallback(
     async (school: KemendikbudSchool) => {
       setRegionSchoolsError(null);
+      setRegionSchoolsNotice(null);
+
+      if (isSchoolAlreadyAdded(school.namaSekolah)) {
+        setRegionSchoolsNotice(
+          `Sekolah "${school.namaSekolah}" sudah ditambahkan.`
+        );
+        return;
+      }
+
       const formattedAddr = [
         school.alamat,
         school.kecamatan,
@@ -625,7 +652,7 @@ export function TechnicianDashboard() {
         setAddingSchoolNpsn(null);
       }
     },
-    [addSchool, selectedSchoolRegion]
+    [addSchool, isSchoolAlreadyAdded, selectedSchoolRegion]
   );
 
   const effectiveRoutesBySchoolId = useMemo(
@@ -1095,6 +1122,12 @@ export function TechnicianDashboard() {
                         placeholder="Ketik untuk saring nama sekolah / jenjang / kecamatan..."
                         className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-400 focus:outline-none"
                       />
+                      {regionSchoolsNotice ? (
+                        <div className="flex items-center gap-1.5 rounded-lg border border-amber-800 bg-amber-950/60 px-2.5 py-1.5 text-[11px] text-amber-300">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span>{regionSchoolsNotice}</span>
+                        </div>
+                      ) : null}
                       <div className="max-h-48 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950/70 divide-y divide-zinc-800">
                         {regionSchools
                           .filter((s) => {
@@ -1108,31 +1141,44 @@ export function TechnicianDashboard() {
                             );
                           })
                           .slice(0, 60)
-                          .map((s) => (
-                            <button
-                              key={s.npsn}
-                              type="button"
-                              disabled={addingSchoolNpsn === s.npsn}
-                              onClick={() => void handleSelectRegionSchool(s)}
-                              className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-zinc-800 disabled:opacity-50"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-medium text-zinc-100">
-                                  {s.namaSekolah}
-                                </p>
-                                <p className="truncate text-[10px] text-zinc-400">
-                                  {s.jenjang} · {s.kecamatan || s.alamat}
-                                </p>
-                              </div>
-                              <span className="shrink-0 rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-200">
-                                {addingSchoolNpsn === s.npsn ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  "+ Tambah"
-                                )}
-                              </span>
-                            </button>
-                          ))}
+                          .map((s) => {
+                            const alreadyAdded = isSchoolAlreadyAdded(
+                              s.namaSekolah
+                            );
+                            return (
+                              <button
+                                key={s.npsn}
+                                type="button"
+                                disabled={addingSchoolNpsn === s.npsn}
+                                onClick={() => void handleSelectRegionSchool(s)}
+                                className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-zinc-800 disabled:opacity-50"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-medium text-zinc-100">
+                                    {s.namaSekolah}
+                                  </p>
+                                  <p className="truncate text-[10px] text-zinc-400">
+                                    {s.jenjang} · {s.kecamatan || s.alamat}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-medium ${
+                                    alreadyAdded
+                                      ? "border-emerald-800 bg-emerald-950/70 text-emerald-300"
+                                      : "border-zinc-700 bg-zinc-800 text-zinc-200"
+                                  }`}
+                                >
+                                  {addingSchoolNpsn === s.npsn ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : alreadyAdded ? (
+                                    "Sudah Ditambahkan"
+                                  ) : (
+                                    "+ Tambah"
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
                       </div>
                     </>
                   )}
