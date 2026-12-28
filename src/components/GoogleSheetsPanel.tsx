@@ -284,7 +284,10 @@ export function GoogleSheetsPanel({
 
       try {
         const BATCH_SIZE = 20;
-        const foundCoords: Record<string, { lat: number; lng: number }> = {};
+        const foundCoords: Record<
+          string,
+          { lat: number; lng: number; coordSource: "school" | "desa" }
+        > = {};
 
         for (let i = 0; i < missingSchools.length; i += BATCH_SIZE) {
           const chunk = missingSchools.slice(i, i + BATCH_SIZE);
@@ -311,16 +314,27 @@ export function GoogleSheetsPanel({
           });
           const data = (await res.json()) as {
             ok?: boolean;
-            coords?: Record<string, { lat: number; lng: number }>;
+            coords?: Record<
+              string,
+              { lat: number; lng: number; coordSource?: "school" | "desa" }
+            >;
           };
           if (res.ok && data.ok && data.coords) {
-            Object.assign(foundCoords, data.coords);
+            for (const [k, v] of Object.entries(data.coords)) {
+              foundCoords[k] = {
+                lat: v.lat,
+                lng: v.lng,
+                coordSource: v.coordSource === "desa" ? "desa" : "school",
+              };
+            }
           }
         }
 
         const updated = targetList.map((s) => {
           const c = foundCoords[s.npsn];
-          return c ? { ...s, lat: c.lat, lng: c.lng } : s;
+          return c
+            ? { ...s, lat: c.lat, lng: c.lng, coordSource: c.coordSource }
+            : s;
         });
 
         setSchools(updated);
@@ -608,7 +622,8 @@ export function GoogleSheetsPanel({
           a.kecamatan.trim() === b.kecamatan.trim() &&
           a.kabupatenKota.trim() === b.kabupatenKota.trim() &&
           a.lat === b.lat &&
-          a.lng === b.lng
+          a.lng === b.lng &&
+          (a.coordSource ?? "") === (b.coordSource ?? "")
         );
       };
 
@@ -1401,18 +1416,29 @@ export function GoogleSheetsPanel({
                           </p>
 
                           <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-zinc-800 pt-2">
-                            <span className="font-mono text-[11px] tabular-nums">
+                            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] tabular-nums">
                               {hasCoords ? (
-                                <span className="text-zinc-300">
-                                  {school.lat?.toFixed(4)},{" "}
-                                  {school.lng?.toFixed(4)}
-                                </span>
+                                <>
+                                  <span className="text-zinc-300">
+                                    {school.lat?.toFixed(4)},{" "}
+                                    {school.lng?.toFixed(4)}
+                                  </span>
+                                  {school.coordSource === "school" ? (
+                                    <span className="rounded border border-emerald-800 bg-emerald-950/60 px-1.5 py-0.5 font-sans text-[10px] font-medium text-emerald-300">
+                                      Maps Sekolah
+                                    </span>
+                                  ) : school.coordSource === "desa" ? (
+                                    <span className="rounded border border-amber-800 bg-amber-950/60 px-1.5 py-0.5 font-sans text-[10px] font-medium text-amber-300">
+                                      Maps Desa
+                                    </span>
+                                  ) : null}
+                                </>
                               ) : (
                                 <span className="text-amber-400">
                                   Belum ada koordinat
                                 </span>
                               )}
-                            </span>
+                            </div>
 
                             <button
                               type="button"
@@ -1499,10 +1525,21 @@ export function GoogleSheetsPanel({
                               </td>
                               <td className="px-3 py-2.5 font-mono text-[11px] tabular-nums">
                                 {hasCoords ? (
-                                  <span className="text-zinc-300">
-                                    {school.lat?.toFixed(4)},{" "}
-                                    {school.lng?.toFixed(4)}
-                                  </span>
+                                  <div className="space-y-1">
+                                    <div className="text-zinc-300">
+                                      {school.lat?.toFixed(4)},{" "}
+                                      {school.lng?.toFixed(4)}
+                                    </div>
+                                    {school.coordSource === "school" ? (
+                                      <span className="inline-block rounded border border-emerald-800 bg-emerald-950/60 px-1.5 py-0.5 font-sans text-[10px] font-medium text-emerald-300">
+                                        Maps Sekolah
+                                      </span>
+                                    ) : school.coordSource === "desa" ? (
+                                      <span className="inline-block rounded border border-amber-800 bg-amber-950/60 px-1.5 py-0.5 font-sans text-[10px] font-medium text-amber-300">
+                                        Maps Desa
+                                      </span>
+                                    ) : null}
+                                  </div>
                                 ) : (
                                   <span className="text-amber-400">
                                     Belum ada koordinat

@@ -14,6 +14,7 @@ const SaveTechnicianSchema = z.object({
   address: z.string().trim().max(400).optional().default(""),
   lat: z.number().min(-90).max(90).nullable().optional().default(null),
   lng: z.number().min(-180).max(180).nullable().optional().default(null),
+  coordSource: z.enum(["school", "desa", ""]).optional().default(""),
 });
 
 const DeleteTechnicianSchema = z.object({
@@ -32,6 +33,7 @@ const SchoolPayloadSchema = z.object({
   kodeKabKota: z.string().trim().max(20).optional().default(""),
   lat: z.number().min(-90).max(90).nullable().optional().default(null),
   lng: z.number().min(-180).max(180).nullable().optional().default(null),
+  coordSource: z.enum(["school", "desa", ""]).optional().default(""),
 });
 
 const SaveSchoolsSchema = z.object({

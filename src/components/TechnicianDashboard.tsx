@@ -614,7 +614,10 @@ export function TechnicianDashboard() {
         });
         const coordData = (await coordRes.json()) as {
           ok?: boolean;
-          coords?: Record<string, { lat: number; lng: number }>;
+          coords?: Record<
+            string,
+            { lat: number; lng: number; coordSource?: "school" | "desa" }
+          >;
         };
         const officialCoord = coordData.coords?.[school.npsn];
         if (coordRes.ok && coordData.ok && officialCoord) {
@@ -626,7 +629,12 @@ export function TechnicianDashboard() {
           setRegionSchools((prev) => {
             const next = prev.map((item) =>
               item.npsn === school.npsn
-                ? { ...item, lat: officialCoord.lat, lng: officialCoord.lng }
+                ? {
+                    ...item,
+                    lat: officialCoord.lat,
+                    lng: officialCoord.lng,
+                    coordSource: officialCoord.coordSource ?? "school",
+                  }
                 : item
             );
             if (selectedSchoolRegion) {
@@ -1249,9 +1257,22 @@ export function TechnicianDashboard() {
                                 className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-zinc-800 disabled:opacity-50"
                               >
                                 <div className="min-w-0 flex-1">
-                                  <p className="truncate text-xs font-medium text-zinc-100">
-                                    {s.namaSekolah}
-                                  </p>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <p className="truncate text-xs font-medium text-zinc-100">
+                                      {s.namaSekolah}
+                                    </p>
+                                    {s.coordSource === "school" ? (
+                                      <span className="inline-flex items-center gap-0.5 rounded border border-emerald-800 bg-emerald-950/60 px-1.5 py-0.5 text-[9px] font-medium text-emerald-300">
+                                        <MapPin className="h-2.5 w-2.5" />
+                                        Maps Sekolah
+                                      </span>
+                                    ) : s.coordSource === "desa" ? (
+                                      <span className="inline-flex items-center gap-0.5 rounded border border-amber-800 bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-medium text-amber-300">
+                                        <MapPin className="h-2.5 w-2.5" />
+                                        Maps Desa
+                                      </span>
+                                    ) : null}
+                                  </div>
                                   <p className="mt-0.5 line-clamp-2 text-[10px] text-zinc-400">
                                     {[s.jenjang, s.alamat, s.kecamatan]
                                       .filter(Boolean)

@@ -35,6 +35,7 @@ const SEKOLAH_HEADERS = [
   "lat",
   "lng",
   "updatedAt",
+  "coordSource",
 ];
 
 const HISTORY_HEADERS = [
@@ -141,6 +142,7 @@ function readSchoolsFromSheet(sheet) {
         lat: toNumberOrNull(row[8]),
         lng: toNumberOrNull(row[9]),
         updatedAt: String(row[10] || ""),
+        coordSource: String(row[11] || "").trim(),
       };
     });
 }
@@ -311,6 +313,7 @@ function upsertSchoolsToSheet(sheet, incoming, now) {
       lat !== null ? lat : "",
       lng !== null ? lng : "",
       now,
+      String(item.coordSource || "").trim(),
     ];
 
     if (Object.prototype.hasOwnProperty.call(existingMap, npsn)) {
@@ -326,7 +329,8 @@ function upsertSchoolsToSheet(sheet, incoming, now) {
       if (!hasChanged) {
         const prevLat = toNumberOrNull(prev[8]);
         const prevLng = toNumberOrNull(prev[9]);
-        if (prevLat !== lat || prevLng !== lng) {
+        const prevSource = String(prev[11] || "").trim();
+        if (prevLat !== lat || prevLng !== lng || prevSource !== rowData[11]) {
           hasChanged = true;
         }
       }

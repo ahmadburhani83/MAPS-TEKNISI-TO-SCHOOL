@@ -98,6 +98,7 @@ export interface KemendikbudSchool {
   kodeKabKota: string;
   lat: number | null;
   lng: number | null;
+  coordSource?: "school" | "desa" | "";
 }
 
 export interface FetchKemendikbudParams {
@@ -285,6 +286,7 @@ export async function fetchKemendikbudSchools({
       kodeKabKota: itemKodeKabKota,
       lat: inRegion ? rawLat : null,
       lng: inRegion ? rawLng : null,
+      coordSource: inRegion ? "school" : "",
     });
   }
 
@@ -368,6 +370,7 @@ function parseReferensiRows(
       kodeKabKota,
       lat: null,
       lng: null,
+      coordSource: "",
     });
   }
 
@@ -651,10 +654,16 @@ async function geocodeFallbackCoord(
   return null;
 }
 
+export interface NpsnCoordResult {
+  lat: number;
+  lng: number;
+  coordSource: "school" | "desa";
+}
+
 export async function fetchCoordsByNpsnBatch(
   input: Array<string | NpsnCoordLookupItem>,
   signal?: AbortSignal
-): Promise<Record<string, { lat: number; lng: number }>> {
+): Promise<Record<string, NpsnCoordResult>> {
   const normalizedItems: NpsnCoordLookupItem[] = [];
   const seen = new Set<string>();
 
@@ -668,7 +677,7 @@ export async function fetchCoordsByNpsnBatch(
     if (normalizedItems.length >= 40) break;
   }
 
-  const coords: Record<string, { lat: number; lng: number }> = {};
+  const coords: Record<string, NpsnCoordResult> = {};
 
   for (let i = 0; i < normalizedItems.length; i += 10) {
     const chunk = normalizedItems.slice(i, i + 10);
@@ -695,7 +704,12 @@ export async function fetchCoordsByNpsnBatch(
             const lat = parseCoordinate(latMatch?.[1], -90, 90);
             const lng = parseCoordinate(lngMatch?.[1], -180, 180);
             if (isCoordinateInRegion(lat, lng, regionRef)) {
-              return { npsn: item.npsn, lat: lat as number, lng: lng as number };
+              return {
+                npsn: item.npsn,
+                lat: lat as number,
+                lng: lng as number,
+                coordSource: "school" as const,
+              };
             }
           }
         } catch {
@@ -704,7 +718,12 @@ export async function fetchCoordsByNpsnBatch(
 
         const fallback = await geocodeFallbackCoord(item, signal);
         if (fallback) {
-          return { npsn: item.npsn, lat: fallback.lat, lng: fallback.lng };
+          return {
+            npsn: item.npsn,
+            lat: fallback.lat,
+            lng: fallback.lng,
+            coordSource: "desa" as const,
+          };
         }
         return null;
       })
@@ -715,6 +734,7 @@ export async function fetchCoordsByNpsnBatch(
         coords[item.value.npsn] = {
           lat: item.value.lat,
           lng: item.value.lng,
+          coordSource: item.value.coordSource,
         };
       }
     }
