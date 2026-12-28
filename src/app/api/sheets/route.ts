@@ -52,11 +52,16 @@ const SaveRouteHistorySchema = z.object({
   gmapsUrl: z.string().trim().max(4000).optional().default(""),
 });
 
+const ResetAllSchoolsSchema = z.object({
+  action: z.literal("resetAllSchools"),
+});
+
 const PostBodySchema = z.discriminatedUnion("action", [
   SaveTechnicianSchema,
   DeleteTechnicianSchema,
   SaveSchoolsSchema,
   SaveRouteHistorySchema,
+  ResetAllSchoolsSchema,
 ]);
 
 function resolveAppsScriptUrl(request: Request): string | null {

@@ -571,6 +571,38 @@ function doPost(e) {
       });
     }
 
+    if (action === "resetAllSchools") {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const schoolSheets = [
+        "Mojokerto",
+        "Kab_Mojokerto",
+        "Kota_Mojokerto",
+        "Kab_Jombang",
+        "Kab_Lamongan",
+        "Kab_Gresik",
+        "Kab_Sidoarjo",
+        "Kota_Surabaya",
+        "Kab_Bojonegoro",
+        SHEET_SEKOLAH_FALLBACK,
+      ];
+      let clearedSheets = 0;
+      let clearedRows = 0;
+      for (let i = 0; i < schoolSheets.length; i++) {
+        const sheet = ss.getSheetByName(schoolSheets[i]);
+        if (sheet && sheet.getLastRow() > 1) {
+          const count = sheet.getLastRow() - 1;
+          sheet.deleteRows(2, count);
+          clearedSheets++;
+          clearedRows += count;
+        }
+      }
+      return jsonResponse({
+        ok: true,
+        clearedSheets: clearedSheets,
+        clearedRows: clearedRows,
+      });
+    }
+
     return jsonResponse({
       ok: false,
       error: "Action POST tidak dikenal: " + action,
