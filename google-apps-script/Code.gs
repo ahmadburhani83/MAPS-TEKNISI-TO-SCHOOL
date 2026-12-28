@@ -1,5 +1,6 @@
 const SHEET_TEKNISI = "Teknisi";
 const SHEET_SEKOLAH_FALLBACK = "Sekolah_Kemendikbud";
+const SHEET_HISTORY = "History_Kunjungan";
 
 const REGION_SHEET_MAP = {
   "050300": "Mojokerto",
@@ -33,6 +34,20 @@ const SEKOLAH_HEADERS = [
   "lat",
   "lng",
   "updatedAt",
+];
+
+const HISTORY_HEADERS = [
+  "id",
+  "waktuWIB",
+  "technicianName",
+  "homeAddress",
+  "homeLat",
+  "homeLng",
+  "totalSchools",
+  "totalDistanceKm",
+  "totalDurationMinutes",
+  "schoolsList",
+  "gmapsUrl",
 ];
 
 function jsonResponse(payload) {
@@ -487,6 +502,38 @@ function doPost(e) {
         updated: totalUpdated,
         unchanged: totalUnchanged,
         total: latestSheetTotal,
+      });
+    }
+
+    if (action === "saveRouteHistory") {
+      const sheet = getOrCreateSheet(SHEET_HISTORY, HISTORY_HEADERS);
+      const id = Utilities.getUuid();
+      const waktuWIB = Utilities.formatDate(
+        new Date(),
+        "Asia/Jakarta",
+        "yyyy-MM-dd HH:mm:ss"
+      );
+      const homeLat = toNumberOrNull(body.homeLat);
+      const homeLng = toNumberOrNull(body.homeLng);
+
+      sheet.appendRow([
+        id,
+        waktuWIB,
+        String(body.technicianName || "").trim() || "(Tanpa Nama)",
+        String(body.homeAddress || "").trim(),
+        homeLat !== null ? homeLat : "",
+        homeLng !== null ? homeLng : "",
+        Number(body.totalSchools || 0),
+        Number(body.totalDistanceKm || 0),
+        Number(body.totalDurationMinutes || 0),
+        String(body.schoolsSummary || "").trim(),
+        String(body.gmapsUrl || "").trim(),
+      ]);
+
+      return jsonResponse({
+        ok: true,
+        id: id,
+        waktuWIB: waktuWIB,
       });
     }
 

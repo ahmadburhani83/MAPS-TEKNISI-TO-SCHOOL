@@ -39,10 +39,24 @@ const SaveSchoolsSchema = z.object({
   schools: z.array(SchoolPayloadSchema).min(1).max(500),
 });
 
+const SaveRouteHistorySchema = z.object({
+  action: z.literal("saveRouteHistory"),
+  technicianName: z.string().trim().max(100).optional().default(""),
+  homeAddress: z.string().trim().max(400).optional().default(""),
+  homeLat: z.number().min(-90).max(90).nullable().optional().default(null),
+  homeLng: z.number().min(-180).max(180).nullable().optional().default(null),
+  totalSchools: z.number().int().min(1).max(100),
+  totalDistanceKm: z.number().min(0),
+  totalDurationMinutes: z.number().int().min(0),
+  schoolsSummary: z.string().trim().max(4000),
+  gmapsUrl: z.string().trim().max(4000).optional().default(""),
+});
+
 const PostBodySchema = z.discriminatedUnion("action", [
   SaveTechnicianSchema,
   DeleteTechnicianSchema,
   SaveSchoolsSchema,
+  SaveRouteHistorySchema,
 ]);
 
 function resolveAppsScriptUrl(request: Request): string | null {

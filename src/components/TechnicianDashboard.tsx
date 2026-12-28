@@ -699,6 +699,55 @@ export function TechnicianDashboard() {
     return buildMultiStopGoogleMapsBatches(homeLocation, schools);
   }, [homeLocation, schools]);
 
+  // Simpan otomatis riwayat rute teknisi ke Google Sheets (hanya terlihat admin di Sheets)
+  const logRouteHistory = useCallback(
+    (targetSchools: typeof schools, gmapsUrl: string) => {
+      if (!isValidAppsScriptUrl(appsScriptUrl) || targetSchools.length === 0) {
+        return;
+      }
+
+      let distSum = 0;
+      let durSum = 0;
+      const lines = targetSchools.map((s) => {
+        const m = effectiveRoutesBySchoolId[s.id];
+        if (m) {
+          distSum += m.distanceKm;
+          durSum += m.durationMinutes;
+        }
+        const metricLabel = m
+          ? ` (${formatDistanceKm(m.distanceKm)}, ${formatDurationMinutes(
+              m.durationMinutes
+            )})`
+          : "";
+        return `${s.order}. ${s.name}${metricLabel}`;
+      });
+
+      void fetch("/api/sheets", {
+        method: "POST",
+        keepalive: true,
+        headers: {
+          "Content-Type": "application/json",
+          "x-apps-script-url": appsScriptUrl.trim(),
+        },
+        body: JSON.stringify({
+          action: "saveRouteHistory",
+          technicianName: state.home.technicianName.trim(),
+          homeAddress: homeLocation?.address ?? "",
+          homeLat: homeLocation?.lat ?? null,
+          homeLng: homeLocation?.lng ?? null,
+          totalSchools: targetSchools.length,
+          totalDistanceKm: Math.round(distSum * 100) / 100,
+          totalDurationMinutes: durSum,
+          schoolsSummary: lines.join(" | "),
+          gmapsUrl,
+        }),
+      }).catch(() => {
+        // Silent background logging; jangan ganggu navigasi teknisi
+      });
+    },
+    [appsScriptUrl, effectiveRoutesBySchoolId, homeLocation, state.home.technicianName]
+  );
+
   return (
     <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100 lg:h-screen lg:flex-row lg:overflow-hidden">
       {/* Sidebar Kiri: Kontrol Input & Daftar Sekolah */}
@@ -1422,7 +1471,10 @@ export function TechnicianDashboard() {
                             href={singleUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              logRouteHistory([school], singleUrl);
+                            }}
                             className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-100 hover:bg-zinc-100 hover:text-zinc-950"
                           >
                             Buka di Google Maps
@@ -1495,6 +1547,7 @@ export function TechnicianDashboard() {
                   href={gmapsBatches[0].url}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => logRouteHistory(schools, gmapsBatches[0].url)}
                   className="flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-100 bg-zinc-100 px-4 py-2.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
                 >
                   Buka Rute
@@ -1513,6 +1566,16 @@ export function TechnicianDashboard() {
                         href={batch.url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() =>
+                          logRouteHistory(
+                            schools.filter(
+                              (s) =>
+                                s.order >= batch.startOrder &&
+                                s.order <= batch.endOrder
+                            ),
+                            batch.url
+                          )
+                        }
                         className="flex w-full items-center justify-between rounded-lg border border-zinc-100 bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
                       >
                         <span>
