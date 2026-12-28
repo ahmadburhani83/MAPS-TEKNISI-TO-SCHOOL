@@ -8,6 +8,62 @@ export const EAST_JAVA_REGIONS = [
   { code: "050500", label: "Kab. Bojonegoro" },
 ] as const;
 
+export const REGION_BOUNDS: Record<
+  string,
+  { minLat: number; maxLat: number; minLng: number; maxLng: number }
+> = {
+  // Mojokerto (Kab. & Kota)
+  "050300": { minLat: -7.82, maxLat: -7.28, minLng: 112.26, maxLng: 112.72 },
+  "056400": { minLat: -7.82, maxLat: -7.28, minLng: 112.26, maxLng: 112.72 },
+  // Kab. Jombang
+  "050400": { minLat: -7.82, maxLat: -7.32, minLng: 112.02, maxLng: 112.48 },
+  // Kab. Lamongan
+  "050700": { minLat: -7.42, maxLat: -6.82, minLng: 112.05, maxLng: 112.56 },
+  // Kab. Gresik (termasuk Bawean di utara)
+  "050100": { minLat: -7.45, maxLat: -5.68, minLng: 112.35, maxLng: 112.76 },
+  // Kab. Sidoarjo
+  "050200": { minLat: -7.62, maxLat: -7.30, minLng: 112.45, maxLng: 112.88 },
+  // Kota Surabaya
+  "056000": { minLat: -7.38, maxLat: -7.17, minLng: 112.58, maxLng: 112.86 },
+  // Kab. Bojonegoro
+  "050500": { minLat: -7.52, maxLat: -6.95, minLng: 111.42, maxLng: 112.16 },
+};
+
+export function resolveRegionCodeFromLabel(
+  kodeOrLabel: string | undefined
+): string | null {
+  const raw = (kodeOrLabel ?? "").trim();
+  if (!raw) return null;
+  if (REGION_BOUNDS[raw]) return raw;
+  const lower = raw.toLowerCase();
+  if (lower.includes("mojokerto")) return "050300";
+  if (lower.includes("jombang")) return "050400";
+  if (lower.includes("lamongan")) return "050700";
+  if (lower.includes("gresik")) return "050100";
+  if (lower.includes("sidoarjo")) return "050200";
+  if (lower.includes("surabaya")) return "056000";
+  if (lower.includes("bojonegoro")) return "050500";
+  return null;
+}
+
+export function isCoordinateInRegion(
+  lat: number | null,
+  lng: number | null,
+  kodeOrLabel?: string
+): boolean {
+  if (lat === null || lng === null) return false;
+  const code = resolveRegionCodeFromLabel(kodeOrLabel);
+  const bounds = code
+    ? REGION_BOUNDS[code]
+    : { minLat: -8.8, maxLat: -5.6, minLng: 111.0, maxLng: 114.6 };
+  return (
+    lat >= bounds.minLat &&
+    lat <= bounds.maxLat &&
+    lng >= bounds.minLng &&
+    lng <= bounds.maxLng
+  );
+}
+
 export type EastJavaRegionCode = (typeof EAST_JAVA_REGIONS)[number]["code"];
 
 export const ALLOWED_REGION_CODES = new Set<string>([
@@ -210,6 +266,14 @@ export async function fetchKemendikbudSchools({
       }
     }
 
+    const rawLat = parseCoordinate(item.lintang, -90, 90);
+    const rawLng = parseCoordinate(item.bujur, -180, 180);
+    const inRegion = isCoordinateInRegion(
+      rawLat,
+      rawLng,
+      itemKodeKabKota || kabupatenKota
+    );
+
     schools.push({
       npsn,
       namaSekolah,
@@ -219,8 +283,8 @@ export async function fetchKemendikbudSchools({
       kecamatan,
       kabupatenKota,
       kodeKabKota: itemKodeKabKota,
-      lat: parseCoordinate(item.lintang, -90, 90),
-      lng: parseCoordinate(item.bujur, -180, 180),
+      lat: inRegion ? rawLat : null,
+      lng: inRegion ? rawLng : null,
     });
   }
 
@@ -411,105 +475,64 @@ export interface NpsnCoordLookupItem {
   alamat?: string;
   kecamatan?: string;
   kabupatenKota?: string;
+  kodeKabKota?: string;
+}
+
+function buildDusunDesaQueries(item: NpsnCoordLookupItem): string[] {
+  const kab = (item.kabupatenKota ?? "")
+    .replace(" (Wilayah Jombang)", "")
+    .replace(" (Kab. & Kota)", "")
+    .trim();
+  const kec = (item.kecamatan ?? "").trim();
+  const rawAlamat = (item.alamat ?? "").trim();
+
+  // `alamat` dari Kemendikdasmen berbentuk "[alamatJalan], [desa]" -> ekstrak desa/dusun
+  const alamatParts = rawAlamat
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const desaPart =
+    alamatParts.length > 1 ? alamatParts[alamatParts.length - 1] : "";
+  const dusunMatch = rawAlamat.match(
+    /(?:dusun|dsn\.?)\s+([a-z0-9\s.-]{3,35})/i
+  );
+  const dusunPart = dusunMatch ? `Dusun ${dusunMatch[1].trim()}` : "";
+
+  const candidates = [
+    // 1. Dusun + Desa + Kecamatan + Kabupaten (paling spesifik)
+    [dusunPart, desaPart, kec, kab, "Jawa Timur"].filter(Boolean).join(", "),
+    // 2. Alamat lengkap + Kecamatan + Kabupaten
+    [rawAlamat, kec, kab, "Jawa Timur"].filter(Boolean).join(", "),
+    // 3. Desa/Kelurahan + Kecamatan + Kabupaten
+    [desaPart, kec, kab, "Jawa Timur"].filter(Boolean).join(", "),
+    // 4. Kecamatan + Kabupaten (fallback aman di dalam wilayah)
+    [kec, kab, "Jawa Timur"].filter(Boolean).join(", "),
+  ];
+
+  const unique: string[] = [];
+  for (const c of candidates) {
+    const clean = c.replace(/\s+/g, " ").trim();
+    if (clean.length >= 6 && !unique.includes(clean)) {
+      unique.push(clean);
+    }
+  }
+  return unique;
 }
 
 async function geocodeFallbackCoord(
   item: NpsnCoordLookupItem,
   signal?: AbortSignal
 ): Promise<{ lat: number; lng: number } | null> {
-  const queries = [
-    [item.namaSekolah, item.kecamatan, item.kabupatenKota]
-      .filter(Boolean)
-      .join(" ")
-      .trim(),
-    [item.alamat, item.kecamatan, item.kabupatenKota]
-      .filter(Boolean)
-      .join(", ")
-      .trim(),
-    [item.kecamatan, item.kabupatenKota].filter(Boolean).join(", ").trim(),
-  ].filter((q) => q.length >= 4);
+  const regionRef = item.kodeKabKota || item.kabupatenKota;
+  const dusunDesaQueries = buildDusunDesaQueries(item);
+  if (dusunDesaQueries.length === 0) return null;
 
-  if (queries.length === 0) return null;
-
-  // 1. Coba Photon (OSM POI/school search) untuk query nama sekolah
-  try {
-    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
-      queries[0]
-    )}&limit=1&lat=-7.47&lon=112.43`;
-    const pRes = await fetch(photonUrl, { signal });
-    if (pRes.ok) {
-      const pData = (await pRes.json()) as {
-        features?: Array<{
-          geometry?: { coordinates?: [number, number] };
-          properties?: { countrycode?: string };
-        }>;
-      };
-      const first = pData.features?.[0];
-      const coords = first?.geometry?.coordinates;
-      if (
-        coords &&
-        coords.length >= 2 &&
-        (!first?.properties?.countrycode ||
-          first.properties.countrycode.toUpperCase() === "ID")
-      ) {
-        const lat = parseCoordinate(coords[1], -90, 90);
-        const lng = parseCoordinate(coords[0], -180, 180);
-        if (lat !== null && lng !== null) {
-          return { lat, lng };
-        }
-      }
-    }
-  } catch {
-    // Lanjut ke ArcGIS
-  }
-
-  // 2. Coba OpenStreetMap Overpass API (pencarian POI sekolah/TK/KB di Jawa Timur)
-  if (item.namaSekolah && item.namaSekolah.trim().length >= 4) {
-    try {
-      const safeName = item.namaSekolah
-        .trim()
-        .replace(/["\\.*+?^${}()|[\]]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (safeName.length >= 4) {
-        const ql = `[out:json][timeout:6];nwr["amenity"~"school|kindergarten|college"]["name"~"${safeName}",i](-8.8,111.0,-6.6,114.6);out center 1;`;
-        const ovRes = await fetch(
-          `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(ql)}`,
-          {
-            headers: {
-              Accept: "application/json",
-              "User-Agent": "MapsTeknisiToSchool/1.0",
-            },
-            signal,
-          }
-        );
-        if (ovRes.ok) {
-          const ovData = (await ovRes.json()) as {
-            elements?: Array<{
-              lat?: number;
-              lon?: number;
-              center?: { lat?: number; lon?: number };
-            }>;
-          };
-          const el = ovData.elements?.[0];
-          const lat = parseCoordinate(el?.lat ?? el?.center?.lat, -90, 90);
-          const lng = parseCoordinate(el?.lon ?? el?.center?.lon, -180, 180);
-          if (lat !== null && lng !== null) {
-            return { lat, lng };
-          }
-        }
-      }
-    } catch {
-      // Lanjut ke ArcGIS
-    }
-  }
-
-  // 3. Coba ArcGIS World Geocoder (gratis tanpa API key, cakupan alamat Indonesia baik)
-  for (const q of queries) {
+  // 1. Coba ArcGIS World Geocoder berdasarkan alamat Dusun / Desa / Kecamatan (paling akurat di dalam wilayah)
+  for (const q of dusunDesaQueries) {
     try {
       const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(
         q
-      )}&countryCode=IDN&maxLocations=1&f=json`;
+      )}&countryCode=IDN&maxLocations=3&f=json`;
       const aRes = await fetch(arcUrl, { signal });
       if (!aRes.ok) continue;
       const aData = (await aRes.json()) as {
@@ -518,23 +541,23 @@ async function geocodeFallbackCoord(
           score?: number;
         }>;
       };
-      const cand = aData.candidates?.[0];
-      if (cand?.location && (cand.score ?? 0) >= 60) {
+      for (const cand of aData.candidates ?? []) {
+        if (!cand.location || (cand.score ?? 0) < 55) continue;
         const lat = parseCoordinate(cand.location.y, -90, 90);
         const lng = parseCoordinate(cand.location.x, -180, 180);
-        if (lat !== null && lng !== null) {
-          return { lat, lng };
+        if (isCoordinateInRegion(lat, lng, regionRef)) {
+          return { lat: lat as number, lng: lng as number };
         }
       }
     } catch {
-      // Coba query berikutnya
+      // Lanjut query berikutnya
     }
   }
 
-  // 4. Coba Nominatim (alamat/desa/kecamatan)
-  for (const q of queries.slice(1)) {
+  // 2. Coba Nominatim berdasarkan Dusun / Desa / Kecamatan (tervalidasi dalam batas wilayah)
+  for (const q of dusunDesaQueries) {
     try {
-      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&q=${encodeURIComponent(
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=3&countrycodes=id&q=${encodeURIComponent(
         q
       )}`;
       const nRes = await fetch(nomUrl, {
@@ -546,12 +569,46 @@ async function geocodeFallbackCoord(
       });
       if (!nRes.ok) continue;
       const nData = (await nRes.json()) as Array<{ lat?: string; lon?: string }>;
-      const first = nData?.[0];
-      if (first) {
-        const lat = parseCoordinate(first.lat, -90, 90);
-        const lng = parseCoordinate(first.lon, -180, 180);
-        if (lat !== null && lng !== null) {
-          return { lat, lng };
+      for (const cand of nData ?? []) {
+        const lat = parseCoordinate(cand.lat, -90, 90);
+        const lng = parseCoordinate(cand.lon, -180, 180);
+        if (isCoordinateInRegion(lat, lng, regionRef)) {
+          return { lat: lat as number, lng: lng as number };
+        }
+      }
+    } catch {
+      // Lanjut ke Photon
+    }
+  }
+
+  // 3. Coba Photon berdasarkan Dusun / Desa / Kecamatan (tervalidasi dalam batas wilayah)
+  for (const q of dusunDesaQueries.slice(0, 2)) {
+    try {
+      const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+        q
+      )}&limit=3&lat=-7.47&lon=112.43`;
+      const pRes = await fetch(photonUrl, { signal });
+      if (!pRes.ok) continue;
+      const pData = (await pRes.json()) as {
+        features?: Array<{
+          geometry?: { coordinates?: [number, number] };
+          properties?: { countrycode?: string };
+        }>;
+      };
+      for (const feat of pData.features ?? []) {
+        const coords = feat.geometry?.coordinates;
+        if (
+          !coords ||
+          coords.length < 2 ||
+          (feat.properties?.countrycode &&
+            feat.properties.countrycode.toUpperCase() !== "ID")
+        ) {
+          continue;
+        }
+        const lat = parseCoordinate(coords[1], -90, 90);
+        const lng = parseCoordinate(coords[0], -180, 180);
+        if (isCoordinateInRegion(lat, lng, regionRef)) {
+          return { lat: lat as number, lng: lng as number };
         }
       }
     } catch {
@@ -559,7 +616,7 @@ async function geocodeFallbackCoord(
     }
   }
 
-  // 5. Fallback terakhir: Open-Meteo Geocoding (pusat kecamatan/kota)
+  // 4. Fallback terakhir: Open-Meteo Geocoding (pusat kecamatan/kota di dalam wilayah)
   const kecName = (item.kecamatan ?? "")
     .replace(/^Kec\.?\s*/i, "")
     .trim();
@@ -567,7 +624,7 @@ async function geocodeFallbackCoord(
     try {
       const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
         kecName
-      )}&count=3&language=id`;
+      )}&count=5&language=id`;
       const omRes = await fetch(omUrl, { signal });
       if (omRes.ok) {
         const omData = (await omRes.json()) as {
@@ -575,20 +632,14 @@ async function geocodeFallbackCoord(
             latitude?: number;
             longitude?: number;
             country_code?: string;
-            admin1?: string;
           }>;
         };
-        const match =
-          omData.results?.find(
-            (r) =>
-              r.country_code === "ID" &&
-              (r.admin1 ?? "").toLowerCase().includes("jawa timur")
-          ) ?? omData.results?.find((r) => r.country_code === "ID");
-        if (match) {
+        for (const match of omData.results ?? []) {
+          if (match.country_code !== "ID") continue;
           const lat = parseCoordinate(match.latitude, -90, 90);
           const lng = parseCoordinate(match.longitude, -180, 180);
-          if (lat !== null && lng !== null) {
-            return { lat, lng };
+          if (isCoordinateInRegion(lat, lng, regionRef)) {
+            return { lat: lat as number, lng: lng as number };
           }
         }
       }
@@ -623,6 +674,7 @@ export async function fetchCoordsByNpsnBatch(
     const chunk = normalizedItems.slice(i, i + 10);
     const settled = await Promise.allSettled(
       chunk.map(async (item) => {
+        const regionRef = item.kodeKabKota || item.kabupatenKota;
         try {
           const res = await fetch(
             `${BASE_REFERENSI}/satpen/detail/${encodeURIComponent(item.npsn)}`,
@@ -642,12 +694,12 @@ export async function fetchCoordsByNpsnBatch(
             );
             const lat = parseCoordinate(latMatch?.[1], -90, 90);
             const lng = parseCoordinate(lngMatch?.[1], -180, 180);
-            if (lat !== null && lng !== null) {
-              return { npsn: item.npsn, lat, lng };
+            if (isCoordinateInRegion(lat, lng, regionRef)) {
+              return { npsn: item.npsn, lat: lat as number, lng: lng as number };
             }
           }
         } catch {
-          // Lanjut ke fallback geocoder
+          // Lanjut ke fallback alamat dusun/desa
         }
 
         const fallback = await geocodeFallbackCoord(item, signal);

@@ -8,6 +8,7 @@ const SchoolLookupSchema = z.object({
   alamat: z.string().trim().optional(),
   kecamatan: z.string().trim().optional(),
   kabupatenKota: z.string().trim().optional(),
+  kodeKabKota: z.string().trim().optional(),
 });
 
 const BodySchema = z.object({

@@ -26,6 +26,7 @@ import {
 } from "@/lib/apps-script-template";
 import {
   EAST_JAVA_REGIONS,
+  isCoordinateInRegion,
   KEMENDIKBUD_JENJANG_OPTIONS,
   type KemendikbudSchool,
 } from "@/lib/kemendikbud";
@@ -263,11 +264,18 @@ export function GoogleSheetsPanel({
     async (inputSchools?: KemendikbudSchool[]) => {
       const targetList = inputSchools ?? schools;
       const missingSchools = targetList.filter(
-        (s) => s.lat === null || s.lng === null
+        (s) =>
+          !isCoordinateInRegion(
+            s.lat,
+            s.lng,
+            s.kodeKabKota || s.kabupatenKota
+          )
       );
 
       if (missingSchools.length === 0) {
-        setSchoolNotice("Semua sekolah sudah memiliki koordinat.");
+        setSchoolNotice(
+          "Semua sekolah sudah memiliki koordinat valid di dalam wilayahnya."
+        );
         return targetList;
       }
 
@@ -282,7 +290,7 @@ export function GoogleSheetsPanel({
           const chunk = missingSchools.slice(i, i + BATCH_SIZE);
           const doneCount = Math.min(i + chunk.length, missingSchools.length);
           setSchoolNotice(
-            `Mencari koordinat (Kemendikdasmen + Overpass + Photon + ArcGIS + Nominatim): ${doneCount}/${missingSchools.length} sekolah (ditemukan ${Object.keys(
+            `Mencari koordinat (Kemendikdasmen + Alamat Dusun/Desa): ${doneCount}/${missingSchools.length} sekolah (ditemukan ${Object.keys(
               foundCoords
             ).length})...`
           );
@@ -297,6 +305,7 @@ export function GoogleSheetsPanel({
                 alamat: s.alamat,
                 kecamatan: s.kecamatan,
                 kabupatenKota: s.kabupatenKota,
+                kodeKabKota: s.kodeKabKota,
               })),
             }),
           });
@@ -520,7 +529,12 @@ export function GoogleSheetsPanel({
       writeSchoolsCache(selectedRegion, rawAll);
 
       const missingCount = allSchools.filter(
-        (s) => s.lat === null || s.lng === null
+        (s) =>
+          !isCoordinateInRegion(
+            s.lat,
+            s.lng,
+            s.kodeKabKota || s.kabupatenKota
+          )
       ).length;
       if (missingCount > 0) {
         await handleEnrichMissingCoords(allSchools);
@@ -1134,7 +1148,14 @@ export function GoogleSheetsPanel({
                     Ambil Semua Data Kemendikbud
                   </button>
 
-                  {schools.some((s) => s.lat === null || s.lng === null) ? (
+                  {schools.some(
+                    (s) =>
+                      !isCoordinateInRegion(
+                        s.lat,
+                        s.lng,
+                        s.kodeKabKota || s.kabupatenKota
+                      )
+                  ) ? (
                     <button
                       type="button"
                       onClick={() => void handleEnrichMissingCoords()}
@@ -1146,10 +1167,16 @@ export function GoogleSheetsPanel({
                       ) : (
                         <MapPin className="h-3.5 w-3.5" />
                       )}
-                      Lengkapi Koordinat Kosong (
+                      Lengkapi Koordinat Kosong / Luar Wilayah (
                       {
-                        schools.filter((s) => s.lat === null || s.lng === null)
-                          .length
+                        schools.filter(
+                          (s) =>
+                            !isCoordinateInRegion(
+                              s.lat,
+                              s.lng,
+                              s.kodeKabKota || s.kabupatenKota
+                            )
+                        ).length
                       }
                       )
                     </button>

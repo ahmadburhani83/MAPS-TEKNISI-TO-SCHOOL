@@ -48,6 +48,7 @@ import {
 } from "@/lib/sheets-cache";
 import {
   EAST_JAVA_REGIONS,
+  isCoordinateInRegion,
   type KemendikbudSchool,
 } from "@/lib/kemendikbud";
 import { filterSchoolsByDigipem } from "@/lib/digipem-filter";
@@ -577,7 +578,13 @@ export function TechnicianDashboard() {
         .filter((p) => p.trim().length > 0)
         .join(", ");
 
-      if (school.lat !== null && school.lng !== null) {
+      const hasValidInRegionCoord = isCoordinateInRegion(
+        school.lat,
+        school.lng,
+        school.kodeKabKota || school.kabupatenKota || selectedSchoolRegion
+      );
+
+      if (hasValidInRegionCoord && school.lat !== null && school.lng !== null) {
         addSchool(school.namaSekolah, {
           lat: school.lat,
           lng: school.lng,
@@ -588,7 +595,7 @@ export function TechnicianDashboard() {
 
       setAddingSchoolNpsn(school.npsn);
       try {
-        // 1. Cari koordinat resmi Kemendikdasmen + Photon/ArcGIS terlebih dahulu
+        // 1. Cari koordinat resmi Kemendikdasmen + fallback alamat Dusun/Desa di dalam batas wilayah
         const coordRes = await fetch("/api/kemendikbud/coords", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -600,6 +607,7 @@ export function TechnicianDashboard() {
                 alamat: school.alamat,
                 kecamatan: school.kecamatan,
                 kabupatenKota: school.kabupatenKota,
+                kodeKabKota: school.kodeKabKota || selectedSchoolRegion,
               },
             ],
           }),
@@ -629,10 +637,15 @@ export function TechnicianDashboard() {
           return;
         }
 
-        // 2. Fallback pencarian peta (Photon / Nominatim)
-        const q = [school.namaSekolah, school.kecamatan, school.kabupatenKota]
+        // 2. Fallback pencarian alamat Dusun / Desa / Kecamatan (bukan nama sekolah acak)
+        const q = [
+          school.alamat,
+          school.kecamatan,
+          school.kabupatenKota,
+          "Jawa Timur",
+        ]
           .filter(Boolean)
-          .join(" ");
+          .join(", ");
         const res = await fetch(
           `/api/places/search?q=${encodeURIComponent(q)}&mode=school`
         );
