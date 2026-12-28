@@ -10,6 +10,7 @@ export function isValidAppsScriptUrl(url: string): boolean {
 export const APPS_SCRIPT_CODE_GS = `const SHEET_TEKNISI = "Teknisi";
 const SHEET_SEKOLAH_FALLBACK = "Sekolah_Kemendikbud";
 const SHEET_HISTORY = "History_Kunjungan";
+const SHEET_CONFIG_TELEGRAM = "Config_Telegram";
 
 const REGION_SHEET_MAP = {
   "050300": "Mojokerto",
@@ -47,7 +48,9 @@ const SEKOLAH_HEADERS = [
 
 const HISTORY_HEADERS = [
   "id",
-  "waktuWIB",
+  "waktuMulaiWIB",
+  "estimasiSelesaiWIB",
+  "estimasiSelesaiMs",
   "technicianName",
   "homeAddress",
   "homeLat",
@@ -57,6 +60,13 @@ const HISTORY_HEADERS = [
   "totalDurationMinutes",
   "schoolsList",
   "gmapsUrl",
+  "telegramStatus",
+];
+
+const CONFIG_TELEGRAM_HEADERS = [
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_CHAT_ID",
+  "CATATAN",
 ];
 
 function jsonResponse(payload) {
@@ -516,9 +526,18 @@ function doPost(e) {
 
     if (action === "saveRouteHistory") {
       const sheet = getOrCreateSheet(SHEET_HISTORY, HISTORY_HEADERS);
+      getOrCreateTelegramConfigSheet_();
       const id = Utilities.getUuid();
-      const waktuWIB = Utilities.formatDate(
-        new Date(),
+      const nowDate = new Date();
+      const durationMin = Math.max(0, Number(body.totalDurationMinutes || 0));
+      const finishDate = new Date(nowDate.getTime() + durationMin * 60000);
+      const waktuMulaiWIB = Utilities.formatDate(
+        nowDate,
+        "Asia/Jakarta",
+        "yyyy-MM-dd HH:mm:ss"
+      );
+      const estimasiSelesaiWIB = Utilities.formatDate(
+        finishDate,
         "Asia/Jakarta",
         "yyyy-MM-dd HH:mm:ss"
       );
@@ -527,22 +546,28 @@ function doPost(e) {
 
       sheet.appendRow([
         id,
-        waktuWIB,
+        waktuMulaiWIB,
+        estimasiSelesaiWIB,
+        finishDate.getTime(),
         String(body.technicianName || "").trim() || "(Tanpa Nama)",
         String(body.homeAddress || "").trim(),
         homeLat !== null ? homeLat : "",
         homeLng !== null ? homeLng : "",
         Number(body.totalSchools || 0),
         Number(body.totalDistanceKm || 0),
-        Number(body.totalDurationMinutes || 0),
+        durationMin,
         String(body.schoolsSummary || "").trim(),
         String(body.gmapsUrl || "").trim(),
+        "Menunggu Jadwal",
       ]);
+
+      ensureTelegramTrigger_();
 
       return jsonResponse({
         ok: true,
         id: id,
-        waktuWIB: waktuWIB,
+        waktuMulaiWIB: waktuMulaiWIB,
+        estimasiSelesaiWIB: estimasiSelesaiWIB,
       });
     }
 
@@ -557,6 +582,129 @@ function doPost(e) {
     });
   } finally {
     lock.releaseLock();
+  }
+}
+
+function getOrCreateTelegramConfigSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_CONFIG_TELEGRAM);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_CONFIG_TELEGRAM);
+    sheet.getRange(1, 1, 1, CONFIG_TELEGRAM_HEADERS.length).setValues([CONFIG_TELEGRAM_HEADERS]);
+    sheet.getRange(2, 1, 1, 3).setValues([
+      ["", "", "Isi TELEGRAM_BOT_TOKEN di kolom A dan TELEGRAM_CHAT_ID di kolom B"],
+    ]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getTelegramCredentials_() {
+  const props = PropertiesService.getScriptProperties();
+  let token = String(props.getProperty("TELEGRAM_BOT_TOKEN") || "").trim();
+  let chatId = String(props.getProperty("TELEGRAM_CHAT_ID") || "").trim();
+
+  if (!token || !chatId) {
+    const cfgSheet = getOrCreateTelegramConfigSheet_();
+    if (cfgSheet.getLastRow() >= 2) {
+      const row = cfgSheet.getRange(2, 1, 1, 2).getValues()[0];
+      if (!token) token = String(row[0] || "").trim();
+      if (!chatId) chatId = String(row[1] || "").trim();
+    }
+  }
+
+  return { token: token, chatId: chatId };
+}
+
+function ensureTelegramTrigger_() {
+  try {
+    const triggers = ScriptApp.getProjectTriggers();
+    for (let i = 0; i < triggers.length; i++) {
+      if (triggers[i].getHandlerFunction() === "checkAndSendScheduledTelegram") {
+        return;
+      }
+    }
+    ScriptApp.newTrigger("checkAndSendScheduledTelegram")
+      .timeBased()
+      .everyMinutes(5)
+      .create();
+  } catch (err) {
+    Logger.log("Gagal membuat trigger otomatis: " + err);
+  }
+}
+
+function checkAndSendScheduledTelegram() {
+  const creds = getTelegramCredentials_();
+  if (!creds.token || !creds.chatId) {
+    return;
+  }
+
+  const sheet = getOrCreateSheet(SHEET_HISTORY, HISTORY_HEADERS);
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    return;
+  }
+
+  const values = sheet
+    .getRange(2, 1, lastRow - 1, HISTORY_HEADERS.length)
+    .getValues();
+  const nowMs = Date.now();
+
+  for (let i = 0; i < values.length; i++) {
+    const row = values[i];
+    const status = String(row[13] || "").trim();
+    const estimasiMs = Number(row[3] || 0);
+
+    if (status === "Menunggu Jadwal" && estimasiMs > 0 && nowMs >= estimasiMs) {
+      const techName = String(row[4] || "(Tanpa Nama)");
+      const mulai = String(row[1] || "-");
+      const selesai = String(row[2] || "-");
+      const totalSchools = Number(row[8] || 0);
+      const totalKm = Number(row[9] || 0);
+      const totalMin = Number(row[10] || 0);
+      const schoolsList = String(row[11] || "-")
+        .split(" | ")
+        .join("\\n");
+
+      const messageText =
+        "✅ *Jadwal Kunjungan Teknisi Selesai*\\n\\n" +
+        "👤 Teknisi: *" + techName + "*\\n" +
+        "🕒 Berangkat: \`" + mulai + " WIB\`\\n" +
+        "🏁 Estimasi Selesai: \`" + selesai + " WIB\` (" + totalMin + " mnt)\\n" +
+        "📏 Total Jarak: " + totalKm + " km\\n" +
+        "🏫 Tujuan (" + totalSchools + " sekolah):\\n" +
+        schoolsList;
+
+      try {
+        const tgUrl = "https://api.telegram.org/bot" + creds.token + "/sendMessage";
+        const response = UrlFetchApp.fetch(tgUrl, {
+          method: "post",
+          contentType: "application/json",
+          payload: JSON.stringify({
+            chat_id: creds.chatId,
+            text: messageText,
+            parse_mode: "Markdown",
+          }),
+          muteHttpExceptions: true,
+        });
+
+        const code = response.getResponseCode();
+        if (code >= 200 && code < 300) {
+          const sentWib = Utilities.formatDate(
+            new Date(),
+            "Asia/Jakarta",
+            "yyyy-MM-dd HH:mm:ss"
+          );
+          sheet.getRange(i + 2, 14).setValue("Terkirim (" + sentWib + ")");
+        } else {
+          sheet.getRange(i + 2, 14).setValue("Gagal HTTP " + code);
+        }
+      } catch (err) {
+        sheet.getRange(i + 2, 14).setValue(
+          "Error: " + (err && err.message ? err.message : String(err))
+        );
+      }
+    }
   }
 }
 `;
