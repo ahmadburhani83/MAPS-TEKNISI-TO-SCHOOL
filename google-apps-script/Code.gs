@@ -582,7 +582,8 @@ function doPost(e) {
         const sheet = ss.getSheetByName(schoolSheets[i]);
         if (sheet && sheet.getLastRow() > 1) {
           const count = sheet.getLastRow() - 1;
-          sheet.deleteRows(2, count);
+          const cols = Math.max(1, sheet.getLastColumn());
+          sheet.getRange(2, 1, count, cols).clearContent();
           clearedSheets++;
           clearedRows += count;
         }
